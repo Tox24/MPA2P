@@ -28,7 +28,7 @@
 
 ---
 
-## 3. Finalized Architecture — Normalized 3-Table Lakehouse: Garage (S3) + Apache Iceberg + Apache Spark (Templates A & D)
+## 3. Finalized Architecture — Normalized 3-Table Lakehouse: Garage (S3) + Apache Iceberg + Apache Spark (Templates D & A)
 
 - **Why 3 Separate Normalized Iceberg Tables Instead of One Pre-Joined Table:**
   - Rather than duplicating `markets` and `predictions` metadata across all 65M `ohlcv_5m` rows in a wide Silver table, we store **`ohlcv_5m`**, **`predictions`**, and **`markets`** as **3 separate normalized Iceberg tables** in Garage S3, and materialize only compact aggregated **Gold** result tables.
@@ -66,18 +66,17 @@
 
 ## 5. Experimental Evaluation Design (R5 & R6)
 
-- **Combined 3-Configuration Cluster Matrix (Evaluated at Both Volume Scales):**
-  1. **Config A — Single-Node Baseline (Per-Node Equivalent):** 1 Spark Worker container (`2 vCPU, 4 GB RAM`).
-  2. **Config B — Distributed Cluster (Horizontal Scale-Out):** 2 Spark Worker containers (`2 × [2 vCPU, 4 GB RAM]` = `4 vCPU, 8 GB RAM` total).
-  3. **Config C — Single-Node Equal-Total Baseline (Iso-Resource):** 1 Fat Spark Worker container (`4 vCPU, 8 GB RAM`).
-  - *Justification (R5):* Comparing **Config A vs. Config B** measures horizontal scale-out speedup (especially when 4 GB memory pressure triggers disk spilling at Scale S₂), while comparing **Config C vs. Config B** isolates pure network shuffle and serialization overhead under identical total CPU and RAM budgets.
+- **Equal-Total-Resources Cluster Comparison (Docker Resource-Capped, Evaluated at Both Volume Scales):**
+  1. **Single-Node Baseline:** 1 Spark Worker container (`4 vCPU, 8 GB RAM`).
+  2. **Distributed Cluster:** 2 Spark Worker containers (`2 × [2 vCPU, 4 GB RAM]` = `4 vCPU, 8 GB RAM` total).
+  - *Justification (R5):* Matching the exact total CPU and RAM budget (`4 vCPU, 8 GB RAM`) isolates the trade-offs of distributed execution—concurrent scanning of month-partitioned Iceberg `.parquet` files vs. inter-worker network shuffle, serialization, and per-worker memory partitioning—while interpreting results with respect to shared single-host Docker disk and network I/O.
 - **Two Deterministic Dataset Volume Tiers:**
-  - **Scale S₁ (Medium — 1-Year Slice):** ~15–20M `ohlcv_5m` bars + matching `predictions` and `markets`. Fits comfortably in memory to expose coordination/shuffle overhead.
-  - **Scale S₂ (Large — Full 2022–2026 Dataset):** All ~65.07M `ohlcv_5m` bars (3.25 GB uncompressed) + all 1.46M `predictions` and 729K `markets`. Stresses memory on the single `2 vCPU, 4 GB` worker during the 3-table join and 65M-row per-market shuffle aggregation to demonstrate distributed scale-out benefits.
+  - **Scale S₁ (1-Year Slice):** ~15–20M `ohlcv_5m` bars + matching `predictions` and `markets`. Fits comfortably in memory to expose coordination and inter-worker shuffle overhead.
+  - **Scale S₂ (Full 2022–2026 Dataset):** All ~65.07M `ohlcv_5m` bars (3.25 GB uncompressed) + all 1.46M `predictions` and 729K `markets`. Scales up scan, 3-table join, and per-market shuffle volume to evaluate how distributed execution and potential per-worker disk spilling behave under full workload volume.
 - **Performance Metrics Collected:**
-  - Per-stage and end-to-end **wall-clock execution time (seconds)** and **speedup ratio** (`T_single / T_distributed`).
+  - Per-stage and total **wall-clock execution time (seconds)** and **speedup ratio** (`T_single / T_distributed`).
   - **Throughput** (processed 5-minute bars / second).
-  - Spark stage telemetry via Spark REST API / History Server: **shuffle write/read volume (MB)**, **disk/memory spill bytes (MB)**, and Iceberg partition/file pruning counts.
+  - Iceberg **pruned file counts** and Spark stage telemetry via Spark REST API / History Server: **shuffle write/read volume (MB)** and **disk-spill volume (MB)**, interpreted with respect to shared single-host Docker disk and network I/O.
 
 ---
 
@@ -86,15 +85,15 @@
 ### All Design Decisions Resolved
 
 1. **Project Format:** Individual project.
-2. **Scope & Core Goal:** **Market Prediction Accuracy Analysis on Polymarket Data** — computing each winning outcome's average price and prediction error (`1.0 - avg_price`) from 5-minute OHLCV candles to rank which categories (*Politics, Sports, Crypto, Finance, Tech, Culture, Weather*) Polymarket predicts most accurately.
+2. **Scope & Core Goal:** **Market Prediction Accuracy Analysis on Polymarket Data** — computing each winning outcome's average (and volume-weighted) price and prediction error (`1.0 - avg_price`) from 5-minute OHLCV candles to rank which categories (*Politics, Sports, Crypto, Finance, Tech, Culture, Weather*) Polymarket predicts most accurately.
 3. **Dataset & Storage Model:** `vgregoire/polymarket-users` stored as **3 separate normalized Iceberg tables** (`ohlcv_5m`, `predictions`, `markets`) + compact **Gold** summary tables (avoiding tick-by-tick oscillation noise and redundant Silver storage while enabling pre-join Iceberg filtering).
 4. **Big Data V (R1):** **Volume** (65.07M 5-minute bars across 3.5 years, benchmarked at 1-year vs. full-dataset scales).
-5. **Course Modules (R3):** **Batch Processing (Apache Spark / Spark SQL)** + **Large-Scale Analytical Data Management (Parquet + Apache Iceberg)** (Templates A & D).
+5. **Course Modules (R3):** **Large-Scale Analytical Data Management (Parquet + Apache Iceberg)** + **Batch Processing (Apache Spark / Spark SQL)** (Templates D & A).
 6. **Lakehouse Storage & Catalog Topology:** **Garage S3 (`dxflrs/garage`, `replication_factor = 1`)** + **Official Apache Iceberg REST Catalog (`apache/iceberg-rest-fixture`)** + **Apache Spark**.
 7. **Iceberg Table-Management Capability (Template D):** **Transactional Updates (`MERGE INTO` on `predictions`/`markets`) + Snapshot Time Travel (`VERSION AS OF`)**.
 8. **Spark Pipeline Stages:** 4-stage normalized Lakehouse workflow (Curated 3-Table Ingestion → `MERGE INTO` & Time Travel → Filtered 3-Table Join & Horizon Assignment → Two-Level Market & Category Accuracy Aggregation).
-9. **R5 Experimental Matrix:** 3 Configurations (`1×[2vCPU/4GB]`, `2×[2vCPU/4GB]`, `1×[4vCPU/8GB]`) × 2 Volume Scales (S₁: 1 year / ~15–20M bars vs. S₂: full 2022–2026 / ~65M bars).
+9. **R5 Experimental Matrix:** 2 Equal-Total-Resource Configurations (`Single-Node Baseline: 1×[4 vCPU, 8 GB RAM]` vs. `Distributed Cluster: 2×[2 vCPU, 4 GB RAM]`) × 2 Volume Scales (S₁: 1-year slice / ~15–20M bars vs. S₂: full 2022–2026 / ~65M bars).
 
 ### AI Tool Disclosure Log (Maintained for R8 Presentation Slide)
 
-- **Google Antigravity (Gemini):** Used as a collaborative assistant for interactive architectural trade-off discussions (`/grill-me`), verifying syllabus alignment (R1–R8, Templates A & D), comparing open-source Lakehouse storage/catalog options (Garage S3 vs. SeaweedFS / archived MinIO CE; 3-table normalized Iceberg layout), and structuring documentation.
+- **Google Antigravity (Gemini):** Used as a collaborative assistant for discussing architectural trade-offs (`/grill-me`), verifying syllabus alignment (R1–R8, Templates D & A), comparing open-source Lakehouse storage/catalog options (Garage S3 vs. SeaweedFS / archived MinIO CE; 3-table normalized Iceberg layout), and polishing documentation. A dedicated slide in the final presentation will detail all AI tools used and their scope.

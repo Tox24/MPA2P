@@ -1,0 +1,34 @@
+{
+  "app_id": "app-20261201114631-0002",
+  "app_name": "mpa2p_stage3_join_filter_S1",
+  "stage": "stage3_join_filter",
+  "scale": "S1",
+  "wall_time_sec": 23.5024,
+  "timestamp_utc": "2026-12-01T11:46:55.574516+00:00",
+  "row_counts": {
+    "matched_bars_ge_1h": 6411296,
+    "gold_market_accuracy_rows": 111899,
+    "distinct_winning_markets": 38669
+  },
+  "snapshot_ids": {
+    "gold_market_accuracy": 3837982658987969825
+  },
+  "pruning_stats": {
+    "audit_window_start": "2024-09-01 00:00:00",
+    "audit_window_end": "2024-12-01 00:00:00",
+    "audit_category": "Politics",
+    "total_files": 12,
+    "targeted_scanned_files": 3,
+    "targeted_pruned_files": 9,
+    "pruned_pct": 75.0,
+    "targeted_politics_rows": 687016
+  },
+  "extra": {
+    "horizon_row_counts": {
+      "1h-24h": 32528,
+      "ALL": 38669,
+      ">7d": 13468,
+      "1d-7d": 27234
+    }
+  }
+}

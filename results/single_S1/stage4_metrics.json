@@ -1,0 +1,35 @@
+{
+  "app_id": "app-20261201114658-0003",
+  "app_name": "mpa2p_stage4_gold_aggregate_S1",
+  "stage": "stage4_gold_aggregate",
+  "scale": "S1",
+  "wall_time_sec": 14.1469,
+  "timestamp_utc": "2026-12-01T11:47:13.436514+00:00",
+  "row_counts": {
+    "gold_category_accuracy_summary_rows": 28,
+    "overall_distinct_markets": 38669,
+    "overall_total_bars": 6411296
+  },
+  "snapshot_ids": {
+    "gold_category_accuracy_summary": 7545135265547579619
+  },
+  "pruning_stats": {},
+  "extra": {
+    "run_id": "single_S1",
+    "category_accuracy_csv": "/opt/mpa2p/results/single_S1/category_accuracy.csv",
+    "market_accuracy_stats_json": "/opt/mpa2p/results/single_S1/market_accuracy_stats.json",
+    "overall_stats": {
+      "n_rows": 38669,
+      "n_distinct_markets": 38669,
+      "mean_avg_price": 0.744106,
+      "mean_vwap": 0.775969,
+      "mean_prediction_error": 0.255894,
+      "p25_prediction_error": 0.06606,
+      "median_prediction_error": 0.222842,
+      "p75_prediction_error": 0.404466,
+      "mean_volatility": 0.12162,
+      "total_bars": 6411296,
+      "total_volume": 6506161132.1056
+    }
+  }
+}

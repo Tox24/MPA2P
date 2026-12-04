@@ -1,0 +1,153 @@
+networks:
+  mpa2p-net:
+    driver: bridge
+
+volumes:
+  garage-data:
+  iceberg-catalog-data:
+  spark-events:
+
+services:
+  garage:
+    image: dxflrs/garage:v1.0.1
+    container_name: mpa2p-garage
+    ports:
+      - "3900:3900"
+    cpus: 1.0
+    mem_limit: 512m
+    volumes:
+      - ./docker/garage/garage.toml:/etc/garage.toml:ro
+      - garage-data:/var/lib/garage
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - mpa2p-net
+
+  garage-init:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM dxflrs/garage:v1.0.1 AS garage-bin
+        FROM alpine:3.20
+        COPY --from=garage-bin /garage /usr/local/bin/garage
+        ENTRYPOINT ["/bin/sh"]
+    container_name: mpa2p-garage-init
+    network_mode: "service:garage"
+    depends_on:
+      garage:
+        condition: service_healthy
+    env_file:
+      - .env
+    volumes:
+      - ./docker/garage/garage.toml:/etc/garage.toml:ro
+      - garage-data:/var/lib/garage:ro
+      - ./scripts/garage-init.sh:/garage-init.sh:ro
+    command: ["/garage-init.sh"]
+    restart: "no"
+
+  iceberg-rest:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM apache/iceberg-rest-fixture:latest
+        USER root
+        RUN mkdir -p /iceberg-data && chown -R 1000:1000 /iceberg-data
+        USER iceberg
+    container_name: mpa2p-iceberg-rest
+    ports:
+      - "8181:8181"
+    cpus: 1.0
+    mem_limit: 1g
+    depends_on:
+      garage:
+        condition: service_healthy
+      garage-init:
+        condition: service_completed_successfully
+    env_file:
+      - .env
+    environment:
+      CATALOG_WAREHOUSE: s3://${GARAGE_BUCKET:-lakehouse}/warehouse
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: ${GARAGE_ENDPOINT:-http://garage:3900}
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+      CATALOG_S3_ACCESS__KEY__ID: ${GARAGE_ACCESS_KEY}
+      CATALOG_S3_SECRET__ACCESS__KEY: ${GARAGE_SECRET_KEY}
+      AWS_REGION: ${GARAGE_REGION:-garage}
+      AWS_ACCESS_KEY_ID: ${GARAGE_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${GARAGE_SECRET_KEY}
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      CATALOG_URI: jdbc:sqlite:file:/iceberg-data/catalog.db
+    volumes:
+      - iceberg-catalog-data:/iceberg-data
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail -s http://localhost:8181/v1/config || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 10s
+    networks:
+      - mpa2p-net
+
+  spark-master:
+    image: mpa2p-spark:3.5
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
+    container_name: mpa2p-spark-master
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master"]
+    ports:
+      - "7077:7077"
+      - "8080:8080"
+    cpus: 2.0
+    mem_limit: 3g
+    env_file:
+      - .env
+    environment:
+      SPARK_MASTER_HOST: spark-master
+      SPARK_MASTER_PORT: 7077
+      SPARK_MASTER_WEBUI_PORT: 8080
+      AWS_REGION: ${GARAGE_REGION:-garage}
+      AWS_ACCESS_KEY_ID: ${GARAGE_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${GARAGE_SECRET_KEY}
+    volumes:
+      - ./src:/opt/mpa2p/src
+      - ./data:/data:ro
+      - ./results:/opt/mpa2p/results
+      - spark-events:/opt/spark-events
+    depends_on:
+      iceberg-rest:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail -s http://localhost:8080/json/ | grep -q ALIVE || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - mpa2p-net
+
+  spark-history:
+    image: mpa2p-spark:3.5
+    container_name: mpa2p-spark-history
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.history.HistoryServer"]
+    ports:
+      - "18080:18080"
+    cpus: 0.5
+    mem_limit: 1g
+    environment:
+      SPARK_HISTORY_OPTS: -Dspark.history.fs.logDirectory=file:/opt/spark-events
+    volumes:
+      - spark-events:/opt/spark-events
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail -s http://localhost:18080/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - mpa2p-net

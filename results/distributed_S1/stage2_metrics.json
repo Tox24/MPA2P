@@ -1,0 +1,114 @@
+{
+  "app_id": "app-20261201114922-0001",
+  "app_name": "mpa2p_stage2_merge_timetravel_S1",
+  "stage": "stage2_merge_timetravel",
+  "scale": "S1",
+  "wall_time_sec": 22.2593,
+  "timestamp_utc": "2026-12-01T11:49:44.910115+00:00",
+  "row_counts": {
+    "settlement_updates_predictions": 13848,
+    "settlement_updates_markets": 4253,
+    "pre_settlement_resolved_markets": 25901,
+    "post_settlement_resolved_markets": 30154,
+    "pre_settlement_winning_predictions": 33890,
+    "post_settlement_winning_predictions": 40814,
+    "newly_settled_markets_delta": 4253,
+    "newly_settled_predictions_delta": 6924
+  },
+  "snapshot_ids": {
+    "ohlcv_s1": 3516181617294556395,
+    "ohlcv_s2": 3516181617294556395,
+    "ohlcv_unchanged": true,
+    "predictions_s1": 8932088112247941228,
+    "predictions_s2": 7027012331942501645,
+    "markets_s1": 2843412369680054349,
+    "markets_s2": 2851194132731460840
+  },
+  "pruning_stats": {},
+  "extra": {
+    "time_travel_pre_settlement": {
+      "total_markets": 40966,
+      "resolved_markets": 25901,
+      "winning_predictions": 33890,
+      "by_canonical_category": {
+        "Crypto": {
+          "total_markets": 4489,
+          "resolved_markets": 1788,
+          "winning_predictions": 2232
+        },
+        "Culture": {
+          "total_markets": 2351,
+          "resolved_markets": 2127,
+          "winning_predictions": 2136
+        },
+        "Finance": {
+          "total_markets": 699,
+          "resolved_markets": 630,
+          "winning_predictions": 630
+        },
+        "Politics": {
+          "total_markets": 9895,
+          "resolved_markets": 9072,
+          "winning_predictions": 9156
+        },
+        "Sports": {
+          "total_markets": 19900,
+          "resolved_markets": 9153,
+          "winning_predictions": 16605
+        },
+        "Tech": {
+          "total_markets": 1219,
+          "resolved_markets": 1150,
+          "winning_predictions": 1150
+        },
+        "Weather": {
+          "total_markets": 2413,
+          "resolved_markets": 1981,
+          "winning_predictions": 1981
+        }
+      }
+    },
+    "time_travel_post_settlement": {
+      "total_markets": 40966,
+      "resolved_markets": 30154,
+      "winning_predictions": 40814,
+      "by_canonical_category": {
+        "Crypto": {
+          "total_markets": 4489,
+          "resolved_markets": 2255,
+          "winning_predictions": 4477
+        },
+        "Culture": {
+          "total_markets": 2351,
+          "resolved_markets": 2324,
+          "winning_predictions": 2333
+        },
+        "Finance": {
+          "total_markets": 699,
+          "resolved_markets": 699,
+          "winning_predictions": 699
+        },
+        "Politics": {
+          "total_markets": 9895,
+          "resolved_markets": 9774,
+          "winning_predictions": 9885
+        },
+        "Sports": {
+          "total_markets": 19900,
+          "resolved_markets": 11472,
+          "winning_predictions": 19790
+        },
+        "Tech": {
+          "total_markets": 1219,
+          "resolved_markets": 1217,
+          "winning_predictions": 1217
+        },
+        "Weather": {
+          "total_markets": 2413,
+          "resolved_markets": 2413,
+          "winning_predictions": 2413
+        }
+      }
+    }
+  }
+}

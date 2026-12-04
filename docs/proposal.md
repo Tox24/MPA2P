@@ -65,34 +65,33 @@ All components run in reproducible, resource-limited Docker containers configure
 - **Compute Layer (`spark-master` + configurable `spark-worker` nodes):** Apache Spark cluster with explicit Docker CPU and memory limits executing the PySpark / Spark SQL pipeline.
 
 ### 4.2 Aspects Motivating Distribution (R2)
-- **Parallel Scan & Partition Pruning:** Iceberg splits `ohlcv_5m` (65M rows) into independent month-partitioned `.parquet` files tracked by manifest lists, allowing multiple Spark workers to prune and read disjoint partitions concurrently.
-- **Distributed Shuffle & Two-Level Grouping:** Joining 65M 5-minute bars against 1.46M tokens and 729K markets and executing a high-cardinality hash aggregation across hundreds of thousands of `(market_id, prediction_id, horizon_bucket)` groups requires large shuffle buffers. Distributing execution across multiple workers pools memory (`2 × 4 GB` vs. `1 × 4 GB`), reducing disk spill overhead during shuffle-heavy stages.
+- **Parallel Scan & Partition Pruning:** Iceberg splits `ohlcv_5m` (65M rows) into independent month-partitioned `.parquet` files (`months(timestamp)`) tracked by manifest lists, allowing multiple Spark workers to prune and scan disjoint partitions concurrently.
+- **Distributed Join & Two-Level Shuffle Trade-offs:** Joining 65M 5-minute bars against 1.46M tokens and 729K markets and executing a high-cardinality per-market hash aggregation across `(market_id, prediction_id, category, horizon_bucket)` requires substantial shuffle and memory management. Distributing this workload across multiple Spark workers allows us to empirically evaluate how parallel execution and inter-worker shuffle/spill overhead compare against a single node operating under the same total compute budget (`4 vCPU, 8 GB RAM`).
 
 ---
 
 ## 5. Planned Experimental Evaluation (R5)
 
 ### 5.1 System Configurations & Resource Constraints Justification
-To evaluate both **horizontal scale-out speedup** and **iso-resource distribution overhead** on a single physical host, we compare three Docker resource configurations across two dataset scales:
+To isolate the trade-offs of distributed execution and inter-worker shuffle overhead under an identical total compute budget on a single physical host, we compare two Docker resource-capped configurations across two dataset scales:
 
 | Configuration | Spark Worker Topology | Per-Worker Limits | Total Compute Budget | Analytical Purpose (R5 Justification) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Config A — Single-Node Baseline (Per-Node Match)** | 1 Spark Worker | `2 vCPU, 4 GB RAM` | `2 vCPU, 4 GB RAM` | Reasonable single-node baseline matching the exact per-node limits of one cluster worker. |
-| **Config B — Distributed Cluster (Scale-Out)** | 2 Spark Workers | `2 vCPU, 4 GB RAM` each | `4 vCPU, 8 GB RAM` | Evaluates horizontal scale-out benefits (`Config A vs. Config B`) when data and shuffle buffers are partitioned across two nodes. |
-| **Config C — Single-Node Equal-Total (Iso-Resource)** | 1 Fat Spark Worker | `4 vCPU, 8 GB RAM` | `4 vCPU, 8 GB RAM` | Matches the total CPU/RAM of Config B (`Config C vs. Config B`) to isolate inter-container network shuffle and serialization overhead. |
+| **Single-Node Baseline** | 1 Spark Worker | `4 vCPU, 8 GB RAM` | `4 vCPU, 8 GB RAM` | Reasonable single-node baseline matching the exact total CPU and memory budget of the distributed cluster. |
+| **Distributed Cluster** | 2 Spark Workers | `2 vCPU, 4 GB RAM` each | `4 vCPU, 8 GB RAM` | Isolates the trade-offs of distributed execution—concurrent partition scanning vs. inter-worker network shuffle, serialization, and per-worker memory partitioning—under equal total resources. |
 
 ### 5.2 Workload Scales (Volume Tiers)
-- **Scale S₁ (Medium — 1-Year Slice):** ~15–20 million `ohlcv_5m` bars + matching `predictions` and `markets`. Fits comfortably in memory on a single node to highlight coordination and shuffle startup costs.
-- **Scale S₂ (Large — Full 2022–2026 Dataset):** All ~65.07 million `ohlcv_5m` bars (3.25 GB uncompressed) + all 1.46M `predictions` and 729K `markets`. Induces memory pressure and shuffle spilling on Config A (`4 GB RAM`), demonstrating how distributed execution (Config B) scales with volume.
+- **Scale S₁ (1-Year Slice):** ~15–20 million `ohlcv_5m` bars + matching `predictions` and `markets`. Fits comfortably in memory to expose coordination and inter-worker shuffle overhead at moderate volume.
+- **Scale S₂ (Full 2022–2026 Dataset):** All ~65.07 million `ohlcv_5m` bars (3.25 GB uncompressed) + all 1.46M `predictions` and 729K `markets`. Scales up scan, 3-table join, and per-market shuffle volume to measure how distributed execution trade-offs and potential per-worker disk spilling behave at full dataset volume.
 
 ### 5.3 Evaluation Metrics
-1. **Execution Time & Speedup:** Wall-clock time (seconds) per pipeline stage (Stage 1 Ingestion, Stage 2 `MERGE INTO` + Time Travel, Stage 3 Filtered 3-Table Join, Stage 4 Two-Level Gold Aggregation) and overall speedup (`T_single / T_distributed`).
-2. **Throughput:** Processed 5-minute bars per second.
-3. **Shuffle & Spill Telemetry:** Total shuffle write/read bytes (MB), disk spill bytes (MB), and Iceberg pruned file counts recorded from the Spark History Server / REST API.
-4. **Single-Host Caveat Analysis (R2 & R6):** Explicit interpretation of container contention on shared host storage I/O and loopback networking.
+1. **Execution Time & Speedup:** Per-stage and total wall-clock execution time (seconds) across all four stages (Stage 1 Ingestion, Stage 2 `MERGE INTO` + Time Travel, Stage 3 Filtered 3-Table Join, Stage 4 Two-Level Gold Aggregation) and speedup (`T_single / T_distributed`).
+2. **Throughput:** Processed 5-minute bars per second (`bars/s`).
+3. **Pruning, Shuffle & Spill Telemetry:** Iceberg pruned file counts and Spark shuffle write/read and disk-spill volume (MB) recorded from the Spark History Server / REST API.
+4. **Single-Host Caveat Analysis (R2 & R6):** Explicit interpretation of results with respect to shared single-host Docker disk and loopback network I/O contention.
 
 ---
 
 ## 6. Use of AI Tools Disclosure (R8)
 
-In accordance with **R8**, Google Antigravity (Gemini) was used as a collaborative assistant for discussing architectural trade-offs, verifying syllabus compliance, scaffolding Docker/Spark configurations, and polishing documentation. A dedicated slide in the final presentation will detail all AI tools used and their exact scope.
+In accordance with **R8**, Google Antigravity (Gemini) was used as a collaborative assistant for discussing architectural trade-offs and polishing documentation. A dedicated slide in the final presentation will detail all AI tools used and their exact scope.
