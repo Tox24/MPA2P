@@ -1,6 +1,5 @@
 /agents
 data/
 .env
-results/spark-events/
 __pycache__/
 *.pyc

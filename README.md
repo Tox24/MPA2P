@@ -37,7 +37,7 @@ Raw Parquet (data/raw/)
 
 | Component | Image / Version | Role |
 | :--- | :--- | :--- |
-| **Object Storage** | `dxflrs/garage:v1.0.1` | Lightweight Rust S3-compatible store (`replication_factor = 1`, path-style access at `:3900`) |
+| **Object Storage** | `dxflrs/garage:v2.6.0` | Lightweight Rust S3-compatible store (`replication_factor = 1`, path-style access at `:3900`) |
 | **Metadata Catalog** | `apache/iceberg-rest-fixture:latest` | Iceberg REST Catalog backed by SQLite (`/iceberg-data/catalog.db` at `:8181`) |
 | **Compute Engine** | `apache/spark:3.5.4-python3` + Iceberg `1.7.1` + `hadoop-aws:3.3.4` | Spark Standalone Master (`:7077`, UI `:8080`), configurable Workers (`:8081`, `:8082`), and History Server (`:18080`) |
 
@@ -100,7 +100,13 @@ Both cluster topologies receive an **equal total compute/memory container budget
 
 ### Prerequisites
 - Docker Desktop / Docker Engine with Docker Compose v2
-- Python 3.10+ on the host (`matplotlib` required only if regenerating charts; `unittest` validation uses zero external dependencies)
+- **Total Memory:**
+  - *Actual container cap sum:* **13.5 GB RAM** (`8.0 GB` Spark Worker(s) + `3.0 GB` `spark-master` + `1.0 GB` `iceberg-rest` + `1.0 GB` `spark-history` + `0.5 GB` `garage`, identical across single-node and distributed topologies)
+  - *Suggested host memory:* **>= 16 GB RAM** on the host, with at least **14–16 GB** allocated to Docker Engine / WSL2 (**24+ GB** host RAM recommended on Windows/macOS with Docker Desktop)
+- **Total CPU:**
+  - *Actual container cap sum:* **8.5 vCPU** (`4.0 vCPU` Spark Worker(s) + `2.0 vCPU` `spark-master` + `1.0 vCPU` `iceberg-rest` + `1.0 vCPU` `garage` + `0.5 vCPU` `spark-history`)
+  - *Suggested host CPU:* **>= 8 vCPUs (logical cores)** recommended for undistorted benchmark timings (**>= 4 vCPUs** functional minimum)
+- Python 3.12+ on the host (`matplotlib` required only if regenerating charts; `unittest` validation uses zero external dependencies)
 
 ### Step 1: Configure Environment
 ```bash
