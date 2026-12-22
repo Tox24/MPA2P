@@ -29,11 +29,11 @@ On Polymarket, users trade conditional shares priced between **0.00 and 1.00 USD
 
 So our core research question is straightforward: **for outcomes that actually win, how close was Polymarket's trading price to 1.00 before settlement—and which event categories are predicted most accurately?**
 
-Answering that question rigorously from raw data introduces three concrete data-management challenges:
+Answering that question rigorously from raw records raises three concrete data-management sub-problems:
 
-1. **First, Data Volume.** We work with the academic `vgregoire/polymarket-users` dataset spanning November 2022 to March 2026. Our three selected tables hold **65.1 million** 5-minute OHLCV price bars—about 3.25 GB uncompressed—linked to **1.46 million** conditional outcome tokens and **729 thousand** markets. Filtering, joining, and aggregating across tens of millions of bars is the main Big Data driver of the project.
-2. **Second, Asynchronous Settlement.** Markets actively trade while unresolved (`winner` is null) and only settle days or weeks later. If we flattened everything into one huge denormalized table, we would duplicate market metadata 65 million times and have to rewrite tens of millions of price bars every time new outcomes settle.
-3. **Third, Measurement Bias and Skew.** In prediction markets, once a real-world event concludes, shares often keep trading around 0.99 while waiting for formal on-chain resolution. Including that final window artificially inflates accuracy. At the same time, long-lived markets—like multi-month elections—generate thousands of price bars and would completely outweigh short one-day markets if we just averaged all bars together.
+1. **First, Volume.** We work with the academic `vgregoire/polymarket-users` dataset spanning November 2022 to March 2026. Our three selected tables hold **65.1 million** 5-minute OHLCV price bars—about 3.25 GB uncompressed—linked to **1.46 million** conditional outcome tokens and **729 thousand** markets. Joining and aggregating across tens of millions of bars is the main Big Data driver of the project.
+2. **Second, Update.** Markets actively trade while unresolved (`winner` is null) and only settle asynchronously days or weeks later. If we flattened everything into one huge denormalized table, applying late winner flags would duplicate metadata 65 million times and force rewriting tens of millions of historical price bars on every settlement batch.
+3. **Third, Pruning (Selective Scans).** Analytical queries rarely need all 3.5 years of data—for example, auditing a single category over a 3-month window. Without table-level partitioning and file-level metadata bounds, scoped queries risk scanning all **41 months** and all **65.1 million bars** unnecessarily, wasting disk and S3 I/O.
 
 *[Advance to Slide 2]*
 
@@ -42,14 +42,11 @@ Answering that question rigorously from raw data introduces three concrete data-
 ## Slide 2 — The Proposed Solution
 **Timing:** `[2:00 – 3:15]` *(1 minute 15 seconds)*
 
-Our proposed solution answers each of those three challenges directly:
+Our proposed solution maps **one-to-one** onto each of those three sub-problems:
 
-1. **First, a Normalized 3-Table Iceberg Lakehouse.** Instead of building a giant pre-joined table, we keep `ohlcv_5m`, `predictions`, and `markets` as three separate normalized Apache Iceberg tables. This eliminates 65-million-row metadata duplication, keeps our raw storage footprint compact at just 1.27 GB compressed, and lets us update resolved outcomes directly on the small lookup tables without rewriting a single price bar.
-2. **Second, Decoupled Lakehouse Storage + Distributed Spark Batch Processing.** By coupling Apache Iceberg with Apache Spark, Spark pushes date, category, and `winner = true` predicates down into Iceberg's monthly partitions and manifests *before* reading Parquet files or shuffling data across the 3-table join.
-3. **Third, an Unbiased Two-Level Accuracy Metric.** We build three methodological safeguards directly into the pipeline:
-   - We use each 5-minute candle's midpoint, `(open + close) / 2`, to smooth out single-trade bid-ask bounce.
-   - We drop every bar within the final hour before close (`hours_to_close >= 1`) so post-event 0.99 settlement drift cannot inflate scores.
-   - And we aggregate in **two levels**: first computing each winning market's own average price and volume-weighted average price (VWAP), and only then averaging across markets within each category—so every resolved market has equal voice regardless of how long it traded.
+1. **Problem: Volume → Solution: Decoupled Lakehouse Storage + Distributed Spark.** Instead of building one wide denormalized table, we store `ohlcv_5m`, `predictions`, and `markets` as **three normalized tables on S3** (1.27 GB compressed), paired with Apache Spark to parallelize the 3-table join and two-level aggregation. To keep accuracy measurements unbiased, we compute candle midpoints `(open + close) / 2`, exclude the final hour before close (`hours_to_close >= 1`) to remove post-event `0.99` settlement drift, and average per market first before averaging by category.
+2. **Problem: Update → Solution: Iceberg ACID `MERGE INTO`.** When held-out markets resolve, Spark runs transactional `MERGE INTO` updates on the small `predictions` and `markets` tables in-place—requiring **zero rewrites** of the 65.1 million price bars while keeping immutable snapshots for historical Time Travel audits.
+3. **Problem: Pruning → Solution: Hidden Month Partitioning & Manifests.** We partition `ohlcv_5m` by `months(timestamp)` and sort within partitions. Iceberg tracks min/max timestamp bounds per Parquet file inside its manifests so Spark skips irrelevant files before touching S3—cutting scanned files by **92.7%** on our 3-month audit query.
 
 *[Advance to Slide 3]*
 
@@ -58,15 +55,15 @@ Our proposed solution answers each of those three challenges directly:
 ## Slide 3 — System Architecture
 **Timing:** `[3:15 – 4:30]` *(1 minute 15 seconds)*
 
-Here is the containerized architecture that implements this design. Everything is reproducible via Docker Compose under a strict **13.5 GB total container memory cap** and **8.5 vCPUs**.
+This architecture diagram visualizes the entire containerized system running inside our Docker bridge network under a strict **13.5 GB total RAM cap** and **8.5 vCPUs**.
 
-The stack is cleanly separated into three layers:
+- **On the left** sit our **Raw Parquet** source files (`65.1M` 5-minute bars, `predictions`, and `markets`) mounted read-only into the cluster.
+- **In the center** is our **Apache Spark 3.5** compute cluster: the **Spark Master** schedules tasks across either **1 Worker** (single-node baseline) or **2 Workers** (distributed cluster), while the **Spark History Server** reads shared event logs to record exact shuffle, memory-spill, and disk-spill telemetry.
+- **On the right** sit our two decoupled storage components:
+  - **Top right — Apache Iceberg 1.7 REST Catalog** (backed by SQLite), managing table metadata, atomic snapshots, and partition manifests.
+  - **Bottom right — Garage S3 v2.6**, a lightweight open-source S3 object store written in Rust (~50–150 MB RAM, zero JVM overhead) chosen over archived MinIO Community Edition.
 
-- **On the left is the Storage Layer: Garage S3 v2.6.** Garage is a lightweight, actively maintained S3-compatible object store written in Rust. We deliberately shifted to Garage over archived MinIO Community Edition because Garage uses only 50 to 150 MB of RAM with **zero JVM overhead**, leaving almost all host memory available for Spark while storing both Parquet data files and Iceberg metadata via path-style S3 access.
-- **In the middle is the Table Layer: the official Apache Iceberg 1.7 REST Catalog**, backed by SQLite. It tracks atomic table commits, snapshots, hidden monthly partitions, and per-file min/max column statistics.
-- **On the right is the Compute Layer: Apache Spark 3.5.4** in Standalone mode—consisting of a Spark Master, configurable Spark Workers, and a Spark History Server that captures exact shuffle, memory-spill, and disk-spill telemetry for every job.
-
-The key architectural point is how these two course modules depend on each other: Spark consults the Iceberg catalog to prune files before hitting Garage S3, executes transactional updates and distributed joins, and commits compact analytical Gold tables atomically back to S3.
+Follow the two horizontal arrows between Spark and the storage tier: Spark first queries **Iceberg REST** for metadata and manifest bounds to prune files, and then reads and writes Parquet objects directly against **Garage S3** over path-style S3A/S3FileIO.
 
 *[Advance to Slide 4]*
 
@@ -75,12 +72,12 @@ The key architectural point is how these two course modules depend on each other
 ## Slide 4 — The 4-Stage Spark Pipeline
 **Timing:** `[4:30 – 5:50]` *(1 minute 20 seconds)*
 
-Now let's walk through what Apache Spark actually executes across our four deterministic stages—all running with Adaptive Query Execution enabled and 32 shuffle partitions.
+Now let's walk through the four sequential PySpark stages—each running with Adaptive Query Execution and 32 shuffle partitions—and the concrete effect each stage produces:
 
-- **Stage 1: Ingest.** Spark reads the raw Parquet files, resolves source schema inconsistencies—converting epoch-nanosecond timestamps to Spark microsecond timestamps and casting string `market_id` values to 64-bit integers—validates that zero prices fall outside `[0, 1]`, computes `bar_price = (open + close) / 2`, and writes `ohlcv_5m` partitioned by month and sorted within each partition by `prediction_id` and `timestamp`. To test asynchronous settlement, Stage 1 also masks the final 30 days of resolutions as a holdout.
-- **Stage 2: MERGE.** Spark executes Iceberg `MERGE INTO` operations to apply those held-out settlement outcomes to `predictions` and `markets`, then runs Time Travel queries to audit the change.
-- **Stage 3: Join & Level-1 Aggregation.** Spark pre-filters `predictions` to `winner = true` and `markets` to the seven canonical categories, joins all three tables, excludes bars within the last hour before close (`hours_to_close >= 1`), and assigns each bar to its time-to-close horizon (`>7d`, `1d–7d`, `1h–24h`, and `ALL`). *[Point to Level 1 card]* Across the full dataset, this reduces **21.4 million valid bars** into **395 thousand winning market rows** in our first Gold table.
-- **Stage 4: Gold Rankings (Level-2 Aggregation).** *[Point to Level 2 card]* Spark rolls those per-market metrics up across all **7 categories × 4 horizons**, computing mean accuracy, VWAP, prediction error (`1 - avg_price`), median error, and volatility, before committing the final Gold table and exporting deterministic CSV and JSON results.
+1. **Stage 1 — Ingest:** Spark reads raw Parquet, converts epoch-nanosecond timestamps to microsecond timestamps, casts string `market_id` values to 64-bit integers, verifies zero prices lie outside `[0, 1]`, computes `bar_price = (open + close) / 2`, and masks the final 30 days of resolutions as a holdout. **Effect:** produces **3 clean, normalized Iceberg tables** on Garage S3 with `ohlcv_5m` partitioned by month and sorted by `(prediction_id, timestamp)`.
+2. **Stage 2 — MERGE:** Spark applies the held-out 30-day resolutions via Iceberg `MERGE INTO` and executes `VERSION AS OF` Time Travel queries before and after settlement. **Effect:** settles **+54.3K binary markets** (and `+196.5K` winning tokens) with **zero rewrites** of `ohlcv_5m`.
+3. **Stage 3 — Join:** Spark pre-filters to `winner = true` and the 7 canonical categories, joins all three tables, excludes the final hour (`hours_to_close >= 1`), and buckets bars into `>7d`, `1d–7d`, `1h–24h`, and `ALL`. **Effect:** distills **21.4 million valid bars** into Level-1 accuracy scores for **395 thousand winning markets**.
+4. **Stage 4 — Gold:** Spark averages those per-market scores equally across every category and horizon bucket, computing simple accuracy, volume-weighted VWAP, prediction error, and volatility. **Effect:** commits the final **ranked 7×4 Gold Iceberg table** and exports deterministic **CSV and JSON** reports.
 
 *[Advance to Slide 5]*
 

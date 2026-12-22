@@ -297,7 +297,7 @@ def build_slide_0_title(slide: Slide) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Slide 1: The Problem (Clearly Defined)
+# Slide 1: The Problem (Volume, Update, Pruning)
 # ---------------------------------------------------------------------------
 def build_slide_1_problem(slide: Slide) -> None:
     _set_bg(slide, LIGHT_BG)
@@ -308,7 +308,7 @@ def build_slide_1_problem(slide: Slide) -> None:
         x=36,
         y=90,
         w=888,
-        h=112,
+        h=108,
         fill_color=SAPIENZA_RED,
         border_color=SAPIENZA_GOLD,
         border_pt=1.75,
@@ -324,50 +324,47 @@ def build_slide_1_problem(slide: Slide) -> None:
         (
             36,
             SAPIENZA_RED,
-            "65.1M",
-            48,
-            "5-Min Bars",
-            "+ 1.46M tokens",
-            "& 729K markets",
+            "Volume",
+            "65.1M bars +",
+            "1.46M tokens",
+            "& 729K mkts",
         ),
         (
             340,
             SAPIENZA_DARK,
-            "Async",
-            44,
-            "Settlement",
-            "Winners arrive",
-            "weeks later",
+            "Update",
+            "Late winners",
+            "would rewrite",
+            "65.1M bars",
         ),
         (
             644,
             SAPIENZA_GOLD_DARK,
-            "Bias",
-            44,
-            "& Skew",
-            "0.99 close drift",
-            "& long markets",
+            "Pruning",
+            "Scoped queries",
+            "risk scanning",
+            "all 41 months",
         ),
     ]
-    for ox, col, big, big_pt, sub, l1, l2 in obstacles:
+    for ox, col, title_lbl, l1, l2, l3 in obstacles:
         _add_box(
             slide,
             x=ox,
-            y=222,
+            y=218,
             w=280,
-            h=290,
+            h=294,
             fill_color=WHITE,
             border_color=BORDER_LIGHT,
             border_pt=1.5,
         )
-        _add_box(slide, ox + 24, 236, 232, 7, fill_color=col, rounded=True)
+        _add_box(slide, ox + 24, 232, 232, 7, fill_color=col, rounded=True)
         _add_text(
             slide,
             x=ox + 10,
             y=248,
             w=260,
-            h=68,
-            lines=[(big, big_pt, True, col)],
+            h=62,
+            lines=[(title_lbl, 38, True, col)],
             align=PP_ALIGN.CENTER,
         )
         _add_text(
@@ -375,11 +372,11 @@ def build_slide_1_problem(slide: Slide) -> None:
             x=ox + 10,
             y=318,
             w=260,
-            h=180,
+            h=178,
             lines=[
-                (sub, 30, True, CHARCOAL),
-                (l1, 30, False, CHARCOAL_MID),
+                (l1, 30, True, CHARCOAL),
                 (l2, 30, False, CHARCOAL_MID),
+                (l3, 30, False, CHARCOAL_MID),
             ],
             align=PP_ALIGN.CENTER,
             space_after_pt=4,
@@ -389,26 +386,23 @@ def build_slide_1_problem(slide: Slide) -> None:
         slide,
         "[0:45–2:00] (1m 15s)\n"
         "Let us define the problem clearly. On Polymarket, shares in real-world outcomes trade between "
-        "0 and 1 USDC, acting as the crowd's implied probability that an event will happen. Our core "
-        "empirical question is simple: for outcomes that actually win, how close was Polymarket's "
-        "trading price to 1.00 before settlement, and which of the seven categories—Weather, Tech, "
-        "Culture, Finance, Politics, Sports, or Crypto—is predicted most accurately?\n"
-        "Answering this rigorously creates three concrete data-management challenges:\n"
-        "First, Volume: from the academic polymarket-users dataset spanning November 2022 to March "
-        "2026, our three source tables hold 65.1 million 5-minute OHLCV price bars (3.25 GB "
-        "uncompressed), 1.46 million conditional tokens, and 729 thousand markets. Joining and "
-        "aggregating across tens of millions of bars is non-trivial.\n"
-        "Second, asynchronous settlement: markets trade while unresolved and only receive a final "
-        "winner flag days or weeks later. A naive flat table would duplicate metadata 65 million times "
-        "and force expensive full-table rewrites on every resolution.\n"
-        "Third, measurement bias: markets often keep trading near 0.99 after an event has already "
-        "happened while waiting for formal on-chain close, and long multi-month elections generate "
-        "thousands of bars that would drown out short one-day markets if averaged naively.",
+        "0 and 1 USDC as implied probabilities. Our core question is: for outcomes that actually win, "
+        "how close was Polymarket's trading price to 1.00 before settlement across seven domains?\n"
+        "Answering this at scale raises three concrete data-management sub-problems:\n"
+        "First, Volume: our three source tables from 2022 to 2026 hold 65.1 million 5-minute OHLCV "
+        "price bars (3.25 GB uncompressed), 1.46 million conditional tokens, and 729 thousand markets. "
+        "Joining and aggregating across tens of millions of bars is computationally heavy.\n"
+        "Second, Update: markets trade while unresolved and settle asynchronously days or weeks later. "
+        "In a naive pre-joined flat table, applying late winner flags would duplicate metadata 65 "
+        "million times and force rewriting 65.1 million historical bars.\n"
+        "Third, Pruning: targeted analytical queries—such as analyzing one category over a 3-month "
+        "window—risk full-table scans across all 41 months of Parquet data unless storage metadata "
+        "can skip irrelevant files before reading.",
     )
 
 
 # ---------------------------------------------------------------------------
-# Slide 2: The Proposed Solution
+# Slide 2: The Proposed Solution (1-to-1 Problem -> Solution Mapping)
 # ---------------------------------------------------------------------------
 def build_slide_2_solution(slide: Slide) -> None:
     _set_bg(slide, LIGHT_BG)
@@ -417,304 +411,402 @@ def build_slide_2_solution(slide: Slide) -> None:
     rows = [
         (
             92,
-            "1",
+            "Volume",
             SAPIENZA_RED,
-            "3 Normalized Iceberg Tables",
-            "Separate bars, tokens & markets—zero bar rewrites",
+            "Decoupled Lakehouse + Spark",
+            "3 normalized tables on S3; distributed joins",
         ),
         (
             238,
-            "2",
+            "Update",
             SAPIENZA_DARK,
-            "Decoupled Lakehouse + Spark",
-            "Prune monthly Parquet files before 3-table joins",
+            "Iceberg ACID MERGE INTO",
+            "In-place settlement; 0 bar rewrites + history",
         ),
         (
             384,
-            "3",
+            "Pruning",
             SAPIENZA_GOLD_DARK,
-            "Unbiased 2-Level Accuracy",
-            "Midpoint price, >= 1h cutoff, equal market weight",
+            "Hidden Month Partitioning",
+            "Manifest bounds skip 92.7% of Parquet files",
         ),
     ]
-    for ry, num, col, head, body in rows:
+    for ry, prob_lbl, col, sol_head, sol_body in rows:
         _add_box(
             slide,
             x=36,
             y=ry,
-            w=82,
+            w=192,
             h=126,
             fill_color=col,
-            lines=[(num, 40, True, WHITE)],
-            align=PP_ALIGN.CENTER,
-            pad_lr=4,
-        )
-        _add_box(
-            slide,
-            x=130,
-            y=ry,
-            w=794,
-            h=126,
-            fill_color=WHITE,
-            border_color=BORDER_LIGHT,
-            border_pt=1.5,
-            lines=[
-                (head, 32, True, col),
-                (body, 30, False, CHARCOAL),
-            ],
-            align=PP_ALIGN.LEFT,
-            pad_lr=20,
-            space_after_pt=6,
-        )
-
-    _set_notes(
-        slide,
-        "[2:00–3:15] (1m 15s)\n"
-        "Our proposed solution tackles those three obstacles directly through three design choices.\n"
-        "First, instead of pre-joining everything into one giant denormalized table, we store "
-        "ohlcv_5m, predictions, and markets as three separate normalized Apache Iceberg tables. "
-        "We download just 1.27 GB compressed, avoid 65-million-row metadata duplication, and update "
-        "settled outcomes in-place on the small lookup tables without touching a single price bar.\n"
-        "Second, we pair Iceberg's analytical storage layer with Apache Spark's batch engine: Spark "
-        "pushes date, category, and winner filters into Iceberg metadata to skip irrelevant Parquet "
-        "files before shuffling data across the 3-table join.\n"
-        "Third, to guarantee fair accuracy measurements, we apply three safeguards: we take the "
-        "5-minute candle midpoint (open + close) / 2 to damp single-tick bid-ask bounce; we exclude "
-        "the final hour before close (hours_to_close >= 1) to eliminate post-event 0.99 settlement "
-        "drift; and we aggregate in two levels—averaging per market first, then per category—so every "
-        "resolved market carries equal weight.",
-    )
-
-
-# ---------------------------------------------------------------------------
-# Slide 3: System Architecture
-# ---------------------------------------------------------------------------
-def build_slide_3_architecture(slide: Slide) -> None:
-    _set_bg(slide, LIGHT_BG)
-    _add_sapienza_header(slide, "System Architecture")
-
-    pillars = [
-        (
-            36,
-            CHARCOAL_MID,
-            "Garage S3 v2.6",
-            [
-                ("Storage Layer", 30, True, CHARCOAL),
-                ("Rust S3 Store", 30, False, CHARCOAL_MID),
-                ("0 JVM Overhead", 30, True, SAPIENZA_RED),
-            ],
-        ),
-        (
-            348,
-            SAPIENZA_DARK,
-            "Iceberg 1.7 REST",
-            [
-                ("Table Layer", 30, True, CHARCOAL),
-                ("SQLite Catalog", 30, False, CHARCOAL_MID),
-                ("ACID & Pruning", 30, True, SAPIENZA_RED),
-            ],
-        ),
-        (
-            660,
-            SAPIENZA_RED,
-            "Spark 3.5 SQL",
-            [
-                ("Compute Layer", 30, True, CHARCOAL),
-                ("Master + Workers", 30, False, CHARCOAL_MID),
-                ("Joins & Gold Agg", 30, True, SAPIENZA_RED),
-            ],
-        ),
-    ]
-    for px, cap_col, header_txt, body_lines in pillars:
-        _add_box(
-            slide,
-            x=px,
-            y=92,
-            w=264,
-            h=64,
-            fill_color=cap_col,
-            lines=[(header_txt, 30, True, WHITE)],
+            lines=[(prob_lbl, 32, True, WHITE)],
             align=PP_ALIGN.CENTER,
             pad_lr=6,
             word_wrap=False,
         )
         _add_box(
             slide,
-            x=px,
-            y=164,
-            w=264,
-            h=222,
-            fill_color=WHITE,
-            border_color=BORDER_LIGHT,
-            border_pt=1.5,
-            lines=body_lines,
-            align=PP_ALIGN.CENTER,
-            space_after_pt=12,
-        )
-
-    for ax in (307, 619):
-        _add_box(
-            slide,
-            x=ax,
-            y=248,
-            w=34,
-            h=42,
+            x=236,
+            y=ry + 44,
+            w=28,
+            h=38,
             fill_color=SAPIENZA_GOLD,
             rounded=False,
             shape_type=MSO_SHAPE.RIGHT_ARROW,
         )
+        _add_box(
+            slide,
+            x=272,
+            y=ry,
+            w=652,
+            h=126,
+            fill_color=WHITE,
+            border_color=BORDER_LIGHT,
+            border_pt=1.5,
+            lines=[
+                (sol_head, 30, True, col),
+                (sol_body, 30, False, CHARCOAL),
+            ],
+            align=PP_ALIGN.LEFT,
+            pad_lr=18,
+            space_after_pt=6,
+        )
 
+    _set_notes(
+        slide,
+        "[2:00–3:15] (1m 15s)\n"
+        "Our proposed solution maps directly one-to-one onto each of those three problems.\n"
+        "To solve Volume, we use decoupled Lakehouse storage paired with distributed Apache Spark: "
+        "keeping ohlcv_5m, predictions, and markets as three normalized tables on S3 avoids 65-million-"
+        "row duplication while letting Spark parallelize 3-table joins and two-level aggregations "
+        "(with midpoint pricing, a >= 1h cutoff to drop 0.99 close drift, and equal weight per market).\n"
+        "To solve Update, we use Iceberg ACID MERGE INTO: when held-out markets resolve, Spark updates "
+        "only the small predictions and markets tables in-place with zero rewrites of ohlcv_5m, while "
+        "preserving immutable snapshots for reproducible Time Travel audits.\n"
+        "To solve Pruning, we partition ohlcv_5m via Iceberg hidden monthly partitioning "
+        "(months(timestamp)) and sort within partitions: Spark pushes filters into Iceberg manifest "
+        "min/max bounds before reading S3, skipping up to 92.7% of Parquet files on scoped queries.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Slide 3: System Architecture (Visual Topology Graph)
+# ---------------------------------------------------------------------------
+def build_slide_3_architecture(slide: Slide) -> None:
+    _set_bg(slide, LIGHT_BG)
+    _add_sapienza_header(slide, "System Architecture")
+
+    # Left Node: Raw Input Data
     _add_box(
         slide,
         x=36,
-        y=408,
-        w=888,
-        h=104,
+        y=166,
+        w=174,
+        h=152,
         fill_color=SURFACE_TINT,
+        border_color=CHARCOAL_MID,
+        border_pt=1.75,
+        lines=[
+            ("Raw", 30, True, CHARCOAL),
+            ("Parquet", 30, True, CHARCOAL),
+            ("65.1M bars", 30, False, CHARCOAL_MID),
+        ],
+        align=PP_ALIGN.CENTER,
+        pad_lr=6,
+        space_after_pt=2,
+    )
+
+    # Arrow: Raw Parquet -> Spark Cluster
+    _add_box(
+        slide,
+        x=216,
+        y=224,
+        w=28,
+        h=36,
+        fill_color=SAPIENZA_GOLD,
+        rounded=False,
+        shape_type=MSO_SHAPE.RIGHT_ARROW,
+    )
+
+    # Center Container: Spark 3.5 Compute Cluster
+    _add_box(
+        slide,
+        x=250,
+        y=90,
+        w=296,
+        h=304,
+        fill_color=WHITE,
         border_color=SAPIENZA_RED,
         border_pt=2.0,
+    )
+    _add_box(
+        slide,
+        x=264,
+        y=102,
+        w=268,
+        h=54,
+        fill_color=SAPIENZA_RED,
+        lines=[("Spark Master", 30, True, WHITE)],
+        align=PP_ALIGN.CENTER,
+        pad_lr=6,
+        word_wrap=False,
+    )
+    _add_box(
+        slide,
+        x=384,
+        y=162,
+        w=28,
+        h=24,
+        fill_color=SAPIENZA_GOLD,
+        rounded=False,
+        shape_type=MSO_SHAPE.DOWN_ARROW,
+    )
+    _add_box(
+        slide,
+        x=264,
+        y=192,
+        w=128,
+        h=118,
+        fill_color=SURFACE_TINT,
+        border_color=SAPIENZA_RED,
+        border_pt=1.5,
+        lines=[("Worker", 30, True, CHARCOAL), ("1", 30, True, SAPIENZA_RED)],
+        align=PP_ALIGN.CENTER,
+        pad_lr=4,
+        space_after_pt=0,
+    )
+    _add_box(
+        slide,
+        x=404,
+        y=192,
+        w=128,
+        h=118,
+        fill_color=SURFACE_TINT,
+        border_color=SAPIENZA_RED,
+        border_pt=1.5,
+        lines=[("Worker", 30, True, CHARCOAL), ("2", 30, True, SAPIENZA_RED)],
+        align=PP_ALIGN.CENTER,
+        pad_lr=4,
+        space_after_pt=0,
+    )
+    _add_box(
+        slide,
+        x=264,
+        y=322,
+        w=268,
+        h=58,
+        fill_color=CHARCOAL_MID,
+        lines=[("History Server", 30, True, WHITE)],
+        align=PP_ALIGN.CENTER,
+        pad_lr=6,
+        word_wrap=False,
+    )
+
+    # Bidirectional Connectors: Spark <-> Iceberg REST (top) and Spark <-> Garage S3 (bottom)
+    _add_box(
+        slide,
+        x=554,
+        y=138,
+        w=42,
+        h=36,
+        fill_color=SAPIENZA_GOLD,
+        rounded=False,
+        shape_type=MSO_SHAPE.LEFT_RIGHT_ARROW,
+    )
+    _add_box(
+        slide,
+        x=554,
+        y=314,
+        w=42,
+        h=36,
+        fill_color=SAPIENZA_RED,
+        rounded=False,
+        shape_type=MSO_SHAPE.LEFT_RIGHT_ARROW,
+    )
+
+    # Top-Right Node: Iceberg REST Catalog
+    _add_box(
+        slide,
+        x=604,
+        y=90,
+        w=320,
+        h=132,
+        fill_color=SAPIENZA_DARK,
+        border_color=SAPIENZA_GOLD,
+        border_pt=1.75,
         lines=[
-            ("100% Dockerized Stack  (13.5 GB Total Cap)", 30, True, SAPIENZA_RED),
-            ("Spark pushes filters into Iceberg before reading S3", 30, False, CHARCOAL),
+            ("Iceberg REST", 30, True, WHITE),
+            ("SQLite Catalog", 30, False, SAPIENZA_GOLD_SOFT),
         ],
         align=PP_ALIGN.CENTER,
         space_after_pt=4,
     )
 
+    # Vertical Connector: Iceberg REST <-> Garage S3
+    _add_box(
+        slide,
+        x=748,
+        y=229,
+        w=32,
+        h=32,
+        fill_color=SAPIENZA_GOLD,
+        rounded=False,
+        shape_type=MSO_SHAPE.UP_DOWN_ARROW,
+    )
+
+    # Bottom-Right Node: Garage S3 Storage
+    _add_box(
+        slide,
+        x=604,
+        y=268,
+        w=320,
+        h=126,
+        fill_color=SAPIENZA_RED,
+        border_color=SAPIENZA_GOLD,
+        border_pt=1.75,
+        lines=[
+            ("Garage S3", 30, True, WHITE),
+            ("Rust • Parquet", 30, False, OFF_WHITE),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=4,
+    )
+
+    # Bottom Docker Network & Data/Metadata Flow Summary
+    _add_box(
+        slide,
+        x=36,
+        y=414,
+        w=888,
+        h=98,
+        fill_color=SURFACE_TINT,
+        border_color=SAPIENZA_GOLD,
+        border_pt=1.75,
+        lines=[
+            ("Docker Bridge Network  (13.5 GB Total Cap)", 30, True, SAPIENZA_RED),
+            ("Metadata via Iceberg REST  •  Data via Garage S3", 30, False, CHARCOAL),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=2,
+    )
+
     _set_notes(
         slide,
         "[3:15–4:30] (1m 15s)\n"
-        "Moving to the architecture, the entire system runs in reproducible, resource-capped Docker "
-        "containers organized into three decoupled layers.\n"
-        "On the left is Garage S3 v2.6, a lightweight open-source S3-compatible object store written "
-        "in Rust. We chose Garage over archived MinIO Community Edition because it uses only 50 to "
-        "150 MB of RAM with zero JVM overhead and path-style S3 access, storing both Parquet data "
-        "files and Iceberg metadata.\n"
-        "In the center is the official Apache Iceberg 1.7 REST Catalog backed by SQLite, which "
-        "coordinates atomic commits, hidden monthly partitioning, and manifest statistics.\n"
-        "On the right is Apache Spark 3.5.4 running in Standalone mode with a Master, configurable "
-        "Workers, and a History Server that records shuffle and spill telemetry.\n"
-        "Notice how tightly the two course modules interact: Spark talks to the Iceberg catalog "
-        "before touching Garage S3, pruning files early and committing atomic Gold tables back to "
-        "object storage, all inside a strict 13.5 GB total container budget.",
+        "This architecture diagram shows the full containerized topology inside our Docker bridge "
+        "network under a strict 13.5 GB total RAM cap.\n"
+        "On the left, raw Parquet files (65.1 million price bars, predictions, and markets) feed into "
+        "our Apache Spark 3.5 cluster in the center.\n"
+        "Inside the Spark cluster, the Spark Master schedules jobs across either one worker (baseline) "
+        "or two workers (distributed), while the Spark History Server records exact shuffle and spill "
+        "metrics from shared event logs.\n"
+        "On the right sit our two decoupled storage components: at top right, the official Apache "
+        "Iceberg 1.7 REST Catalog backed by SQLite; at bottom right, Garage S3 v2.6—a lightweight "
+        "Rust S3 object store (~50–150 MB RAM, zero JVM overhead) chosen over archived MinIO.\n"
+        "Follow the two horizontal paths: Spark first queries Iceberg REST for table metadata, "
+        "snapshots, and manifest bounds to prune files, and then reads and writes Parquet objects "
+        "directly against Garage S3 using path-style S3A/S3FileIO.",
     )
 
 
 # ---------------------------------------------------------------------------
-# Slide 4: The 4-Stage Spark Pipeline
+# Slide 4: The 4-Stage Spark Pipeline (Stages + Concrete Effect)
 # ---------------------------------------------------------------------------
 def build_slide_4_spark_pipeline(slide: Slide) -> None:
     _set_bg(slide, LIGHT_BG)
     _add_sapienza_header(slide, "The 4-Stage Spark Pipeline")
 
     stages = [
-        (36, CHARCOAL_MID, "1. Ingest", "Cast types", "Month sort"),
-        (264, SAPIENZA_DARK, "2. MERGE", "Settle late", "outcomes"),
-        (492, SAPIENZA_RED, "3. Join", "3 tables +", ">= 1h filter"),
-        (720, SAPIENZA_ROSE, "4. Gold", "Category", "rankings"),
+        (
+            90,
+            CHARCOAL_MID,
+            "1. Ingest",
+            "Cast types, check [0,1] & mask 30d holdout",
+            "→ 3 clean Iceberg tables, month-sorted",
+        ),
+        (
+            198,
+            SAPIENZA_DARK,
+            "2. MERGE",
+            "Merge held-out outcomes & run Time Travel",
+            "→ +54.3K settled mkts; 0 bar rewrites",
+        ),
+        (
+            306,
+            SAPIENZA_RED,
+            "3. Join",
+            "Filter winners, join 3 tables & cut < 1h",
+            "→ 21.4M valid bars → 395K market scores",
+        ),
+        (
+            414,
+            SAPIENZA_ROSE,
+            "4. Gold",
+            "Average markets by category & horizon",
+            "→ Ranked 7×4 Gold table + CSV/JSON",
+        ),
     ]
-    for sx, bg, l1, l2, l3 in stages:
+    for idx, (sy, bg, stg_lbl, action_txt, effect_txt) in enumerate(stages):
         _add_box(
             slide,
-            x=sx,
-            y=92,
-            w=204,
-            h=184,
+            x=36,
+            y=sy,
+            w=198,
+            h=94,
             fill_color=bg,
-            lines=[
-                (l1, 32, True, WHITE),
-                (l2, 30, False, OFF_WHITE),
-                (l3, 30, False, OFF_WHITE),
-            ],
+            lines=[(stg_lbl, 30, True, WHITE)],
             align=PP_ALIGN.CENTER,
             pad_lr=6,
-            space_after_pt=2,
+            word_wrap=False,
         )
-
-    for ax in (243, 471, 699):
         _add_box(
             slide,
-            x=ax,
-            y=168,
-            w=18,
-            h=30,
-            fill_color=SAPIENZA_GOLD,
-            rounded=False,
-            shape_type=MSO_SHAPE.RIGHT_ARROW,
+            x=246,
+            y=sy,
+            w=678,
+            h=94,
+            fill_color=WHITE,
+            border_color=BORDER_LIGHT,
+            border_pt=1.5,
+            lines=[
+                (action_txt, 30, True, CHARCOAL),
+                (effect_txt, 30, False, bg if bg != CHARCOAL_MID else CHARCOAL_MID),
+            ],
+            align=PP_ALIGN.LEFT,
+            pad_lr=16,
+            pad_tb=4,
+            space_after_pt=2,
         )
-
-    # Bottom 2 Data-Flow Summary Cards
-    _add_box(
-        slide,
-        x=36,
-        y=298,
-        w=432,
-        h=214,
-        fill_color=WHITE,
-        border_color=BORDER_LIGHT,
-        border_pt=1.5,
-    )
-    _add_box(slide, 60, 312, 384, 7, fill_color=SAPIENZA_RED, rounded=True)
-    _add_text(
-        slide,
-        x=50,
-        y=328,
-        w=404,
-        h=172,
-        lines=[
-            ("Level 1: Per-Market Agg", 30, True, SAPIENZA_RED),
-            ("21.4M valid bars (>= 1h)", 30, False, CHARCOAL),
-            ("→ 395K winning markets", 30, False, CHARCOAL_MID),
-        ],
-        align=PP_ALIGN.CENTER,
-        space_after_pt=6,
-    )
-
-    _add_box(
-        slide,
-        x=492,
-        y=298,
-        w=432,
-        h=214,
-        fill_color=WHITE,
-        border_color=BORDER_LIGHT,
-        border_pt=1.5,
-    )
-    _add_box(slide, 516, 312, 384, 7, fill_color=SAPIENZA_GOLD_DARK, rounded=True)
-    _add_text(
-        slide,
-        x=506,
-        y=328,
-        w=404,
-        h=172,
-        lines=[
-            ("Level 2: Category Rank", 30, True, SAPIENZA_GOLD_DARK),
-            ("7 categories × 4 horizons", 30, False, CHARCOAL),
-            ("Avg price, VWAP & error", 30, False, CHARCOAL_MID),
-        ],
-        align=PP_ALIGN.CENTER,
-        space_after_pt=6,
-    )
+        if idx < len(stages) - 1:
+            _add_box(
+                slide,
+                x=125,
+                y=sy + 95,
+                w=20,
+                h=12,
+                fill_color=SAPIENZA_GOLD,
+                rounded=False,
+                shape_type=MSO_SHAPE.DOWN_ARROW,
+            )
 
     _set_notes(
         slide,
         "[4:30–5:50] (1m 20s)\n"
-        "The batch workload runs as four sequential PySpark jobs with Adaptive Query Execution enabled "
-        "and 32 shuffle partitions.\n"
-        "In Stage 1, Spark reads raw Parquet, converts epoch-nanosecond timestamps to Spark microsecond "
-        "timestamps, casts string market IDs to 64-bit integers, verifies zero prices lie outside "
-        "[0, 1], computes the candle midpoint bar_price, and writes ohlcv_5m partitioned by month "
-        "and sorted by prediction_id and timestamp. It also masks the final 30 days of resolutions "
-        "to simulate live unresolved markets.\n"
-        "In Stage 2, Spark executes transactional Iceberg MERGE INTO statements to settle that 30-day "
-        "holdout and runs snapshot time-travel queries to audit the change.\n"
-        "In Stage 3, Spark pre-filters for winning tokens and the seven canonical categories, joins "
-        "all three tables, drops bars within the final hour before close, assigns time-to-close "
-        "horizons (>7d, 1d–7d, 1h–24h, and ALL), and aggregates 21.4 million valid bars into Level-1 "
-        "metrics for 395 thousand winning markets.\n"
-        "Finally, Stage 4 performs Level-2 aggregation across the 7 categories and 4 horizons, "
-        "computing simple accuracy, volume-weighted VWAP, prediction error, and volatility before "
-        "writing Gold Iceberg tables and exporting CSV/JSON reports.",
+        "Here is what each of the four sequential Spark stages does and the exact effect it produces.\n"
+        "Stage 1 (Ingest) reads raw Parquet, converts epoch-nanosecond timestamps, casts string "
+        "market_id to int64, validates that zero prices lie outside [0, 1], computes midpoint "
+        "bar_price = (open + close) / 2, and masks the last 30 days of resolutions. The effect: "
+        "three clean, normalized Iceberg tables on Garage S3 with ohlcv_5m partitioned by month and "
+        "sorted by (prediction_id, timestamp).\n"
+        "Stage 2 (MERGE) applies those held-out settlement outcomes via Iceberg MERGE INTO and "
+        "audits pre- vs. post-settlement coverage with Time Travel. The effect: +54.3 thousand newly "
+        "settled binary markets and +196.5 thousand winning tokens with zero rewrites of ohlcv_5m.\n"
+        "Stage 3 (Join) filters to winning tokens and canonical categories, joins all three tables, "
+        "and drops the final hour before close (hours_to_close >= 1) to eliminate 0.99 post-event "
+        "drift. The effect: 21.4 million valid bars are reduced into Level-1 accuracy scores for "
+        "395 thousand winning markets across >7d, 1d–7d, 1h–24h, and ALL horizons.\n"
+        "Stage 4 (Gold) averages those per-market scores equally across categories and horizons. The "
+        "effect: a compact ranked 7-by-4 Gold Iceberg table plus deterministic CSV and JSON exports.",
     )
 
 
