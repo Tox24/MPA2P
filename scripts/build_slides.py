@@ -1,968 +1,1357 @@
-"""Build and update the 9-slide MPA2P presentation (`bd_presentation`) via gslides CLI."""
+"""Build the 10-slide Guy Kawasaki MPA2P PowerPoint presentation (.pptx).
+
+Slide structure (0-indexed: Slide 0 .. Slide 9 = 10 slides total):
+- Slide 0: Title (Torresi Flavio - 2044116, Sapienza institutional cover)
+- Slide 1: The Problem (clearly defined question, scale, and 3 core challenges)
+- Slide 2: The Proposed Solution (3-part solution mapped directly to the problem)
+- Slide 3: System Architecture (Garage S3 -> Iceberg REST -> Spark SQL)
+- Slide 4: The 4-Stage Spark Pipeline (stages + two-level Gold data flow)
+- Slide 5: Why Apache Iceberg? (ACID MERGE, Time Travel Pre/Post, Partition Pruning)
+- Slide 6: Two Evaluation Scenarios: S1 & S2 (clear 4-run comparison, no "2x2" jargon)
+- Slide 7: Results — System Performance (runtime, throughput, speedup & trade-offs)
+- Slide 8: Results — Polymarket Accuracy (7 ranked categories & domain insights)
+- Slide 9: AI Disclosure (collaborative 3-phase disclosure, R8-compliant)
+
+Design rules:
+- Sapienza Università di Roma muted institutional palette (#822433, #C8A368, #FAF9F9, #232323)
+- Strict Guy Kawasaki 10/20/30 compliance (10 slides, ~12-min speech <= 20 min, >= 30 pt font)
+- No upper-right slide counters and no (R*) requirement tags on slides
+"""
 
 from __future__ import annotations
 
 import argparse
-import json
-import shutil
-import subprocess
+import re
 from pathlib import Path
-from typing import Any
+from typing import Sequence
+
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.slide import Slide
+from pptx.util import Pt
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-CHARTS_DIR = PROJECT_ROOT / "results" / "charts"
+DEFAULT_OUT = PROJECT_ROOT / "MPA2P_Presentation.pptx"
 
-# Midnight Executive Palette
-DARK_BG = "#1E2761"
-DARK_CARD = "#2A367D"
-LIGHT_BG = "#F4F6FA"
-WHITE = "#FFFFFF"
-CYAN = "#00B4D8"
-ICE_BLUE = "#CADCFC"
-BORDER_SLATE = "#CBD5E1"
+# 16:9 Widescreen canvas: 13.333 in x 7.5 in = 960 pt x 540 pt
+SLIDE_W_PT = 960
+SLIDE_H_PT = 540
+FONT_NAME = "Calibri"
+MIN_FONT_PT = 30
+
+# Sapienza Università di Roma Institutional Palette (Muted & Academic)
+SAPIENZA_RED = RGBColor(0x82, 0x24, 0x33)       # Official Rosso Sapienza (Pantone 202 EC)
+SAPIENZA_DARK = RGBColor(0x5E, 0x18, 0x24)      # Deep burgundy card surface
+SAPIENZA_CARD = RGBColor(0x6C, 0x1D, 0x2B)      # Elevated burgundy card on Rosso Sapienza bg
+SAPIENZA_ROSE = RGBColor(0x9C, 0x3C, 0x4C)      # Muted dusty burgundy
+SAPIENZA_GOLD = RGBColor(0xC8, 0xA3, 0x68)      # Official Oro Pallido Sapienza (Pantone 871 EC)
+SAPIENZA_GOLD_DARK = RGBColor(0x9A, 0x77, 0x3E) # Deep muted antique gold (high contrast on light)
+SAPIENZA_GOLD_SOFT = RGBColor(0xE8, 0xD5, 0xB5) # Soft pale gold text on Rosso Sapienza bg
+
+LIGHT_BG = RGBColor(0xFA, 0xF9, 0xF9)           # Soft institutional alabaster
+SURFACE_TINT = RGBColor(0xF3, 0xEE, 0xEF)       # Subtle warm rose-gray card tint
+WHITE = RGBColor(0xFF, 0xFF, 0xFF)
+OFF_WHITE = RGBColor(0xF5, 0xEB, 0xED)          # Soft off-white secondary text on burgundy
+
+CHARCOAL = RGBColor(0x23, 0x23, 0x23)           # Institutional primary text on light
+CHARCOAL_MID = RGBColor(0x4A, 0x4A, 0x4A)       # Muted slate-charcoal
+MUTED_GRAY = RGBColor(0x66, 0x61, 0x62)         # Soft warm gray
+TRACK_LIGHT = RGBColor(0xE8, 0xE1, 0xE2)        # Soft bar track on light slides
+BORDER_LIGHT = RGBColor(0xD8, 0xCE, 0xD0)       # Hairline neutral card border
 
 
-def build_batch_operations() -> list[dict[str, Any]]:
-    """Construct the complete gslides batch JSON operations for all 9 slides."""
-    ops: list[dict[str, Any]] = [
-        # Clear default placeholders on initial slide `p`
-        {"op": "delete-element", "element": "i0"},
-        {"op": "delete-element", "element": "i1"},
-        # ------------------------------------------------------------------
-        # Slide 1: Title (Dark) [0:00-0:25]
-        # ------------------------------------------------------------------
-        {"op": "set-background", "slide": "p", "color": DARK_BG},
-        {
-            "op": "add-shape",
-            "slide": "p",
-            "shape_type": "RECTANGLE",
-            "x": 260,
-            "y": 78,
-            "width": 200,
-            "height": 5,
-            "background_color": CYAN,
-        },
-        {
-            "op": "add-textbox",
-            "slide": "p",
-            "text": "MPA2P",
-            "x": 60,
-            "y": 100,
-            "width": 600,
-            "height": 85,
-            "font_size": 64,
-            "bold": True,
-            "color": WHITE,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "p",
-            "text": "Polymarket Prediction Accuracy",
-            "x": 40,
-            "y": 195,
-            "width": 640,
-            "height": 55,
-            "font_size": 36,
-            "bold": True,
-            "color": CYAN,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "p",
-            "text": "Large-Scale Data Management\nIndividual Project",
-            "x": 60,
-            "y": 265,
-            "width": 600,
-            "height": 90,
-            "font_size": 30,
-            "color": ICE_BLUE,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "line_spacing": 125,
-        },
-        {
-            "op": "set-notes",
-            "slide": "p",
-            "text": (
-                "[0:00-0:25] (25s) Welcome. My project is MPA2P: Market Prediction Accuracy Analysis "
-                "on Polymarket Data. I built an Apache Spark and Apache Iceberg lakehouse on Garage S3 "
-                "to measure how accurately Polymarket prices predict real-world outcomes across seven "
-                "categories and evaluate single-node versus distributed Spark performance under equal "
-                "total resources."
-            ),
-        },
-        # ------------------------------------------------------------------
-        # Slide 2: Problem & Volume — R1 (Light) [0:25-0:55]
-        # ------------------------------------------------------------------
-        {"op": "add-slide", "layout": "BLANK", "id": "SLIDE_2"},
-        {"op": "set-background", "slide": "SLIDE_2", "color": LIGHT_BG},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_2",
-            "text": "Problem & Volume (R1)",
-            "x": 30,
-            "y": 20,
-            "width": 660,
-            "height": 50,
-            "font_size": 38,
-            "bold": True,
-            "color": DARK_BG,
-            "font_family": "Roboto",
-        },
-        {
-            "op": "add-shape",
-            "slide": "SLIDE_2",
-            "shape_type": "ROUND_RECTANGLE",
-            "x": 30,
-            "y": 95,
-            "width": 270,
-            "height": 275,
-            "background_color": DARK_BG,
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_2",
-            "text": "65.1M",
-            "x": 40,
-            "y": 125,
-            "width": 250,
-            "height": 95,
-            "font_size": 64,
-            "bold": True,
-            "color": CYAN,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_2",
-            "text": "5-Minute\nPrice Bars",
-            "x": 40,
-            "y": 230,
-            "width": 250,
-            "height": 100,
-            "font_size": 32,
-            "bold": True,
-            "color": WHITE,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "line_spacing": 115,
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_2",
-            "text": "• 2022–2026 history",
-            "x": 325,
-            "y": 95,
-            "width": 365,
-            "height": 78,
-            "font_size": 30,
-            "bold": True,
-            "color": DARK_BG,
-            "background_color": WHITE,
-            "font_family": "Roboto",
-            "content_alignment": "MIDDLE",
-            "id": "S2_B1",
-        },
-        {"op": "style-shape", "element": "S2_B1", "outline_color": BORDER_SLATE, "outline_weight": 1.5},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_2",
-            "text": "• 3 normalized tables",
-            "x": 325,
-            "y": 193,
-            "width": 365,
-            "height": 78,
-            "font_size": 30,
-            "bold": True,
-            "color": DARK_BG,
-            "background_color": WHITE,
-            "font_family": "Roboto",
-            "content_alignment": "MIDDLE",
-            "id": "S2_B2",
-        },
-        {"op": "style-shape", "element": "S2_B2", "outline_color": BORDER_SLATE, "outline_weight": 1.5},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_2",
-            "text": "• Volume drives joins",
-            "x": 325,
-            "y": 291,
-            "width": 365,
-            "height": 78,
-            "font_size": 30,
-            "bold": True,
-            "color": DARK_BG,
-            "background_color": WHITE,
-            "font_family": "Roboto",
-            "content_alignment": "MIDDLE",
-            "id": "S2_B3",
-        },
-        {"op": "style-shape", "element": "S2_B3", "outline_color": BORDER_SLATE, "outline_weight": 1.5},
-        {
-            "op": "set-notes",
-            "slide": "SLIDE_2",
-            "text": (
-                "[0:25-0:55] (30s) Our Big Data V is Volume. Using the Hugging Face polymarket-users "
-                "dataset from 2022 to 2026, we analyze 65.07 million 5-minute OHLCV bars joined with "
-                "1.46 million conditional tokens and 729 thousand markets. Keeping these as three "
-                "normalized tables instead of one pre-joined table avoids duplicating metadata across "
-                "65 million bars while driving large-scale Spark joins."
-            ),
-        },
-        # ------------------------------------------------------------------
-        # Slide 3: Lakehouse Architecture — R2 & R3 (Dark) [0:55-1:30]
-        # ------------------------------------------------------------------
-        {"op": "add-slide", "layout": "BLANK", "id": "SLIDE_3"},
-        {"op": "set-background", "slide": "SLIDE_3", "color": DARK_BG},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_3",
-            "text": "Lakehouse Architecture (R3)",
-            "x": 30,
-            "y": 20,
-            "width": 660,
-            "height": 50,
-            "font_size": 38,
-            "bold": True,
-            "color": WHITE,
-            "font_family": "Roboto",
-            "alignment": "center",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_3",
-            "text": "Garage S3",
-            "x": 30,
-            "y": 95,
-            "width": 206,
-            "height": 68,
-            "font_size": 30,
-            "bold": True,
-            "color": DARK_BG,
-            "background_color": CYAN,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_3",
-            "text": "Parquet &\nMetadata\nObject Store",
-            "x": 30,
-            "y": 170,
-            "width": 206,
-            "height": 195,
-            "font_size": 30,
-            "color": WHITE,
-            "background_color": DARK_CARD,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "line_spacing": 120,
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_3",
-            "text": "Iceberg REST",
-            "x": 257,
-            "y": 95,
-            "width": 206,
-            "height": 68,
-            "font_size": 30,
-            "bold": True,
-            "color": DARK_BG,
-            "background_color": CYAN,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_3",
-            "text": "Snapshots &\nPartition\nPruning",
-            "x": 257,
-            "y": 170,
-            "width": 206,
-            "height": 195,
-            "font_size": 30,
-            "color": WHITE,
-            "background_color": DARK_CARD,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "line_spacing": 120,
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_3",
-            "text": "Apache Spark",
-            "x": 484,
-            "y": 95,
-            "width": 206,
-            "height": 68,
-            "font_size": 30,
-            "bold": True,
-            "color": DARK_BG,
-            "background_color": CYAN,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_3",
-            "text": "3-Table Joins\n& Gold\nAggregates",
-            "x": 484,
-            "y": 170,
-            "width": 206,
-            "height": 195,
-            "font_size": 30,
-            "color": WHITE,
-            "background_color": DARK_CARD,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "line_spacing": 120,
-        },
-        {
-            "op": "set-notes",
-            "slide": "SLIDE_3",
-            "text": (
-                "[0:55-1:30] (35s) For course module integration, MPA2P couples Large-Scale Analytical "
-                "Data Management with Batch Processing. Garage S3 stores Parquet data and Iceberg "
-                "metadata with zero JVM overhead. The official Apache Iceberg REST catalog tracks "
-                "snapshots, hidden monthly partitions, and manifest statistics. Apache Spark 3.5.4 "
-                "executes schema normalization, ACID merges, filtered joins, and two-level Gold aggregations."
-            ),
-        },
-        # ------------------------------------------------------------------
-        # Slide 4: 4-Stage Pipeline & ACID — Template D (Light) [1:30-2:05]
-        # ------------------------------------------------------------------
-        {"op": "add-slide", "layout": "BLANK", "id": "SLIDE_4"},
-        {"op": "set-background", "slide": "SLIDE_4", "color": LIGHT_BG},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_4",
-            "text": "4-Stage Pipeline & ACID",
-            "x": 30,
-            "y": 20,
-            "width": 660,
-            "height": 50,
-            "font_size": 38,
-            "bold": True,
-            "color": DARK_BG,
-            "font_family": "Roboto",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_4",
-            "text": "1. Ingest\n3 Tables",
-            "x": 30,
-            "y": 90,
-            "width": 153,
-            "height": 128,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_BG,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "id": "S4_1",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_4",
-            "text": "2. MERGE\n& Audit",
-            "x": 199,
-            "y": 90,
-            "width": 153,
-            "height": 128,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_BG,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "id": "S4_2",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_4",
-            "text": "3. Filter\n>=1h Join",
-            "x": 368,
-            "y": 90,
-            "width": 153,
-            "height": 128,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_BG,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "id": "S4_3",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_4",
-            "text": "4. Gold\nRankings",
-            "x": 537,
-            "y": 90,
-            "width": 153,
-            "height": 128,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_BG,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "id": "S4_4",
-        },
-        {
-            "op": "add-shape",
-            "slide": "SLIDE_4",
-            "shape_type": "ROUND_RECTANGLE",
-            "x": 30,
-            "y": 244,
-            "width": 660,
-            "height": 130,
-            "background_color": WHITE,
-            "id": "S4_CALLOUT_BG",
-        },
-        {"op": "style-shape", "element": "S4_CALLOUT_BG", "outline_color": CYAN, "outline_weight": 2.5},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_4",
-            "text": "0",
-            "x": 45,
-            "y": 254,
-            "width": 110,
-            "height": 110,
-            "font_size": 64,
-            "bold": True,
-            "color": DARK_BG,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_4",
-            "text": "ohlcv_5m rewrites\n54.3K markets via MERGE INTO",
-            "x": 165,
-            "y": 254,
-            "width": 505,
-            "height": 110,
-            "font_size": 30,
-            "bold": True,
-            "color": DARK_BG,
-            "font_family": "Roboto",
-            "content_alignment": "MIDDLE",
-            "line_spacing": 120,
-        },
-        {
-            "op": "set-notes",
-            "slide": "SLIDE_4",
-            "text": (
-                "[1:30-2:05] (35s) Our pipeline runs in four stages. Stage 1 normalizes raw Parquet and "
-                "masks a 30-day settlement holdout. Stage 2 applies ACID MERGE INTO on predictions and "
-                "markets—settling 54.3 thousand markets in S2 with zero rewrites of the 65 million bar "
-                "ohlcv_5m table—verified via VERSION AS OF time travel. Stage 3 filters out the final "
-                "hour before close to avoid settlement bias, and Stage 4 computes market-weighted "
-                "category rankings."
-            ),
-        },
-        # ------------------------------------------------------------------
-        # Slide 5: R5/R6 Benchmark Setup (Dark) [2:05-2:35]
-        # ------------------------------------------------------------------
-        {"op": "add-slide", "layout": "BLANK", "id": "SLIDE_5"},
-        {"op": "set-background", "slide": "SLIDE_5", "color": DARK_BG},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_5",
-            "text": "Benchmark Setup (R5/R6)",
-            "x": 30,
-            "y": 20,
-            "width": 660,
-            "height": 50,
-            "font_size": 38,
-            "bold": True,
-            "color": WHITE,
-            "font_family": "Roboto",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_5",
-            "text": "Single-Node\n1× (4 vCPU, 8 GB)\n6g Executor",
-            "x": 30,
-            "y": 90,
-            "width": 320,
-            "height": 168,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_CARD,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "line_spacing": 125,
-            "id": "S5_LEFT",
-        },
-        {"op": "style-shape", "element": "S5_LEFT", "outline_color": CYAN, "outline_weight": 2.0},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_5",
-            "text": "Distributed\n2× (2 vCPU, 4 GB)\n2560m Executors",
-            "x": 370,
-            "y": 90,
-            "width": 320,
-            "height": 168,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_CARD,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "line_spacing": 125,
-            "id": "S5_RIGHT",
-        },
-        {"op": "style-shape", "element": "S5_RIGHT", "outline_color": CYAN, "outline_weight": 2.0},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_5",
-            "text": "S1 (18.4M)  vs  S2 (65.1M)",
-            "x": 30,
-            "y": 280,
-            "width": 660,
-            "height": 90,
-            "font_size": 34,
-            "bold": True,
-            "color": DARK_BG,
-            "background_color": CYAN,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "set-notes",
-            "slide": "SLIDE_5",
-            "text": (
-                "[2:05-2:35] (30s) All benchmarks run in resource-capped Docker containers with an equal "
-                "total budget of 4 vCPUs and 8 gigabytes of RAM. The single-node baseline uses one 4-core "
-                "worker with a 6-gigabyte executor, while the distributed cluster splits that budget "
-                "across two 2-core workers with 2560 megabytes each. We evaluate both topologies at "
-                "Scale S1 with 18.4 million bars and Scale S2 with all 65.1 million bars."
-            ),
-        },
-        # ------------------------------------------------------------------
-        # Slide 6: Runtime & Speedup Results (Light) [2:35-3:10]
-        # ------------------------------------------------------------------
-        {"op": "add-slide", "layout": "BLANK", "id": "SLIDE_6"},
-        {"op": "set-background", "slide": "SLIDE_6", "color": LIGHT_BG},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_6",
-            "text": "Runtime & Speedup",
-            "x": 30,
-            "y": 12,
-            "width": 660,
-            "height": 44,
-            "font_size": 36,
-            "bold": True,
-            "color": DARK_BG,
-            "font_family": "Roboto",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_6",
-            "text": "139s vs 152s\n(S1)",
-            "x": 30,
-            "y": 292,
-            "width": 206,
-            "height": 92,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_BG,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_6",
-            "text": "318s vs 355s\n(S2)",
-            "x": 257,
-            "y": 292,
-            "width": 206,
-            "height": 92,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_BG,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_6",
-            "text": "0.90x\nspeedup",
-            "x": 484,
-            "y": 292,
-            "width": 206,
-            "height": 92,
-            "font_size": 30,
-            "bold": True,
-            "color": DARK_BG,
-            "background_color": CYAN,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "set-notes",
-            "slide": "SLIDE_6",
-            "text": (
-                "[2:35-3:10] (35s) Here are the end-to-end execution times across all four stages. "
-                "Single-node finished S1 in 138.9 seconds and S2 in 317.7 seconds, peaking at 204.8 "
-                "thousand bars per second. The two-worker distributed cluster took 151.6 seconds at S1 "
-                "and 354.6 seconds at S2, yielding a 0.92x and 0.90x speedup. Crucially, both "
-                "configurations produced bit-for-bit identical market counts and accuracy metrics."
-            ),
-        },
-        # ------------------------------------------------------------------
-        # Slide 7: Shuffle, Spill & Pruning — R2 Trade-offs (Dark) [3:10-3:45]
-        # ------------------------------------------------------------------
-        {"op": "add-slide", "layout": "BLANK", "id": "SLIDE_7"},
-        {"op": "set-background", "slide": "SLIDE_7", "color": DARK_BG},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_7",
-            "text": "Shuffle, Spill & Pruning (R2)",
-            "x": 30,
-            "y": 12,
-            "width": 660,
-            "height": 44,
-            "font_size": 36,
-            "bold": True,
-            "color": WHITE,
-            "font_family": "Roboto",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_7",
-            "text": "92.7% files\npruned",
-            "x": 30,
-            "y": 292,
-            "width": 206,
-            "height": 92,
-            "font_size": 30,
-            "bold": True,
-            "color": DARK_BG,
-            "background_color": CYAN,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_7",
-            "text": "6.7 GB\nshuffle",
-            "x": 257,
-            "y": 292,
-            "width": 206,
-            "height": 92,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_CARD,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_7",
-            "text": "Host I/O\ncontention",
-            "x": 484,
-            "y": 292,
-            "width": 206,
-            "height": 92,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_CARD,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "set-notes",
-            "slide": "SLIDE_7",
-            "text": (
-                "[3:10-3:45] (35s) Spark History telemetry explains the 0.90x distributed ratio. "
-                "On the right, Iceberg manifest pruning skipped 75% of files at S1 and 92.7% at S2—"
-                "reading just 3 of 41 Parquet files for a 3-month Politics query. On the left, "
-                "splitting 6 gigabytes into two 2560-megabyte heaps increased memory and disk spill "
-                "during the 6.7-gigabyte S2 shuffle, while both workers contended for single-host "
-                "Docker disk and network I/O."
-            ),
-        },
-        # ------------------------------------------------------------------
-        # Slide 8: Polymarket Accuracy Findings (Light) [3:45-4:20]
-        # ------------------------------------------------------------------
-        {"op": "add-slide", "layout": "BLANK", "id": "SLIDE_8"},
-        {"op": "set-background", "slide": "SLIDE_8", "color": LIGHT_BG},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_8",
-            "text": "Polymarket Accuracy (S2)",
-            "x": 30,
-            "y": 12,
-            "width": 660,
-            "height": 44,
-            "font_size": 36,
-            "bold": True,
-            "color": DARK_BG,
-            "font_family": "Roboto",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_8",
-            "text": "#1 Weather\n86.4%",
-            "x": 30,
-            "y": 292,
-            "width": 206,
-            "height": 92,
-            "font_size": 30,
-            "bold": True,
-            "color": DARK_BG,
-            "background_color": CYAN,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_8",
-            "text": "#7 Crypto\n64.7%",
-            "x": 257,
-            "y": 292,
-            "width": 206,
-            "height": 92,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_BG,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_8",
-            "text": "395K\nmarkets",
-            "x": 484,
-            "y": 292,
-            "width": 206,
-            "height": 92,
-            "font_size": 30,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_BG,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-        },
-        {
-            "op": "set-notes",
-            "slide": "SLIDE_8",
-            "text": (
-                "[3:45-4:20] (35s) Across 394,934 resolved winning markets and 21.4 million bars at "
-                "least one hour before close, Weather ranks #1 at 86.4% mean winning price, followed "
-                "closely by Tech at 83.9% and Culture at 83.7%. Politics and Finance sit near 78 to "
-                "79%, while high-frequency short-horizon Sports and Crypto markets rank lowest at "
-                "71.7% and 64.7%. Volume-weighted VWAP beats simple average price in every category."
-            ),
-        },
-        # ------------------------------------------------------------------
-        # Slide 9: AI Tool Disclosure — R8 (Dark) [4:20-4:40]
-        # ------------------------------------------------------------------
-        {"op": "add-slide", "layout": "BLANK", "id": "SLIDE_9"},
-        {"op": "set-background", "slide": "SLIDE_9", "color": DARK_BG},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_9",
-            "text": "AI Tool Disclosure (R8)",
-            "x": 30,
-            "y": 20,
-            "width": 660,
-            "height": 50,
-            "font_size": 38,
-            "bold": True,
-            "color": WHITE,
-            "font_family": "Roboto",
-            "alignment": "center",
-        },
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_9",
-            "text": "Google Antigravity / Gemini\nArchitecture, code, runs & slides",
-            "x": 40,
-            "y": 95,
-            "width": 640,
-            "height": 135,
-            "font_size": 32,
-            "bold": True,
-            "color": WHITE,
-            "background_color": DARK_CARD,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "line_spacing": 125,
-            "id": "S9_TOP",
-        },
-        {"op": "style-shape", "element": "S9_TOP", "outline_color": CYAN, "outline_weight": 2.0},
-        {
-            "op": "add-textbox",
-            "slide": "SLIDE_9",
-            "text": "Student verified all code,\nruns & results",
-            "x": 40,
-            "y": 252,
-            "width": 640,
-            "height": 120,
-            "font_size": 32,
-            "bold": True,
-            "color": DARK_BG,
-            "background_color": CYAN,
-            "font_family": "Roboto",
-            "alignment": "center",
-            "content_alignment": "MIDDLE",
-            "line_spacing": 125,
-        },
-        {
-            "op": "set-notes",
-            "slide": "SLIDE_9",
-            "text": (
-                "[4:20-4:40] (20s) In accordance with R8, Google Antigravity powered by Gemini assisted "
-                "with architectural trade-off discussions, Docker and PySpark pipeline scaffolding, "
-                "documentation, and slide creation. The student personally reviewed, executed, and "
-                "verified all code, benchmark runs, validation tests, and conclusions. Thank you—I am "
-                "ready for your questions."
-            ),
-        },
+LineSpec = tuple[str, int, bool, RGBColor]
+
+
+def _set_bg(slide: Slide, color: RGBColor) -> None:
+    fill = slide.background.fill
+    fill.solid()
+    fill.fore_color.rgb = color
+
+
+def _set_notes(slide: Slide, text: str) -> None:
+    notes_tf = slide.notes_slide.notes_text_frame
+    notes_tf.clear()
+    notes_tf.paragraphs[0].text = text
+
+
+def _apply_lines(
+    tf,
+    lines: Sequence[LineSpec],
+    align: PP_ALIGN = PP_ALIGN.LEFT,
+    anchor: MSO_ANCHOR = MSO_ANCHOR.MIDDLE,
+    pad_lr: float = 12.0,
+    pad_tb: float = 6.0,
+    space_after_pt: float = 4.0,
+    word_wrap: bool = True,
+) -> None:
+    tf.clear()
+    tf.word_wrap = word_wrap
+    tf.vertical_anchor = anchor
+    tf.margin_left = Pt(pad_lr)
+    tf.margin_right = Pt(pad_lr)
+    tf.margin_top = Pt(pad_tb)
+    tf.margin_bottom = Pt(pad_tb)
+
+    for idx, (text, size_pt, bold, color) in enumerate(lines):
+        if size_pt < MIN_FONT_PT:
+            raise ValueError(f"Font size {size_pt}pt violates Guy Kawasaki 30pt minimum: {text!r}")
+        p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
+        p.alignment = align
+        p.space_before = Pt(0)
+        p.space_after = Pt(space_after_pt if idx < len(lines) - 1 else 0)
+        p.line_spacing = 1.12
+        run = p.add_run()
+        run.text = text
+        run.font.name = FONT_NAME
+        run.font.size = Pt(size_pt)
+        run.font.bold = bold
+        run.font.color.rgb = color
+
+
+def _add_box(
+    slide: Slide,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    fill_color: RGBColor | None = None,
+    border_color: RGBColor | None = None,
+    border_pt: float = 1.5,
+    rounded: bool = True,
+    lines: Sequence[LineSpec] | None = None,
+    align: PP_ALIGN = PP_ALIGN.LEFT,
+    anchor: MSO_ANCHOR = MSO_ANCHOR.MIDDLE,
+    pad_lr: float = 12.0,
+    pad_tb: float = 6.0,
+    space_after_pt: float = 4.0,
+    shape_type: MSO_SHAPE | None = None,
+    word_wrap: bool = True,
+):
+    kind = shape_type or (MSO_SHAPE.ROUNDED_RECTANGLE if rounded else MSO_SHAPE.RECTANGLE)
+    shape = slide.shapes.add_shape(kind, Pt(x), Pt(y), Pt(w), Pt(h))
+    shape.shadow.inherit = False
+
+    if kind == MSO_SHAPE.ROUNDED_RECTANGLE and len(shape.adjustments) > 0:
+        shape.adjustments[0] = 0.05
+
+    if fill_color is None:
+        shape.fill.background()
+    else:
+        shape.fill.solid()
+        shape.fill.fore_color.rgb = fill_color
+
+    if border_color is None:
+        shape.line.fill.background()
+    else:
+        shape.line.color.rgb = border_color
+        shape.line.width = Pt(border_pt)
+
+    if lines:
+        _apply_lines(
+            shape.text_frame,
+            lines=lines,
+            align=align,
+            anchor=anchor,
+            pad_lr=pad_lr,
+            pad_tb=pad_tb,
+            space_after_pt=space_after_pt,
+            word_wrap=word_wrap,
+        )
+    return shape
+
+
+def _add_text(
+    slide: Slide,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    lines: Sequence[LineSpec],
+    align: PP_ALIGN = PP_ALIGN.LEFT,
+    anchor: MSO_ANCHOR = MSO_ANCHOR.MIDDLE,
+    pad_lr: float = 4.0,
+    pad_tb: float = 2.0,
+    space_after_pt: float = 4.0,
+    word_wrap: bool = True,
+):
+    tb = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
+    _apply_lines(
+        tb.text_frame,
+        lines=lines,
+        align=align,
+        anchor=anchor,
+        pad_lr=pad_lr,
+        pad_tb=pad_tb,
+        space_after_pt=space_after_pt,
+        word_wrap=word_wrap,
+    )
+    return tb
+
+
+def _add_sapienza_header(slide: Slide, title: str, dark: bool = False) -> None:
+    """Apply Sapienza institutional header bar and muted gold rule (no slide counter)."""
+    if dark:
+        _add_box(slide, 0, 0, SLIDE_W_PT, 6, fill_color=SAPIENZA_GOLD, rounded=False)
+        title_color = WHITE
+        rule_color = SAPIENZA_GOLD
+    else:
+        _add_box(slide, 0, 0, SLIDE_W_PT, 8, fill_color=SAPIENZA_RED, rounded=False)
+        title_color = SAPIENZA_RED
+        rule_color = SAPIENZA_GOLD
+
+    _add_text(
+        slide,
+        x=36,
+        y=16,
+        w=888,
+        h=50,
+        lines=[(title, 38, True, title_color)],
+        align=PP_ALIGN.LEFT,
+        anchor=MSO_ANCHOR.MIDDLE,
+    )
+    _add_box(slide, 36, 72, 888, 2.5, fill_color=rule_color, rounded=False)
+
+
+# ---------------------------------------------------------------------------
+# Slide 0: Cover (Kept exact per user confirmation)
+# ---------------------------------------------------------------------------
+def build_slide_0_title(slide: Slide) -> None:
+    _set_bg(slide, SAPIENZA_RED)
+    _add_box(slide, 0, 0, SLIDE_W_PT, 6, fill_color=SAPIENZA_GOLD, rounded=False)
+    _add_box(slide, 0, SLIDE_H_PT - 6, SLIDE_W_PT, 6, fill_color=SAPIENZA_GOLD, rounded=False)
+
+    _add_text(
+        slide,
+        x=60,
+        y=46,
+        w=840,
+        h=46,
+        lines=[("Torresi Flavio - 2044116", 30, True, SAPIENZA_GOLD_SOFT)],
+        align=PP_ALIGN.CENTER,
+    )
+    _add_box(slide, 360, 104, 240, 3, fill_color=SAPIENZA_GOLD, rounded=False)
+
+    _add_text(
+        slide,
+        x=60,
+        y=128,
+        w=840,
+        h=92,
+        lines=[("MPA2P", 66, True, WHITE)],
+        align=PP_ALIGN.CENTER,
+    )
+    _add_text(
+        slide,
+        x=50,
+        y=226,
+        w=860,
+        h=56,
+        lines=[("Polymarket Prediction Accuracy Lakehouse", 36, True, SAPIENZA_GOLD_SOFT)],
+        align=PP_ALIGN.CENTER,
+    )
+    _add_box(
+        slide,
+        x=110,
+        y=308,
+        w=740,
+        h=68,
+        fill_color=SAPIENZA_DARK,
+        border_color=SAPIENZA_GOLD,
+        border_pt=1.75,
+        lines=[("Apache Spark  •  Apache Iceberg  •  Garage S3", 30, True, WHITE)],
+        align=PP_ALIGN.CENTER,
+    )
+    _add_text(
+        slide,
+        x=60,
+        y=402,
+        w=840,
+        h=48,
+        lines=[("Large-Scale Data Management  •  A.Y. 2026–2027", 30, False, OFF_WHITE)],
+        align=PP_ALIGN.CENTER,
+    )
+    _add_text(
+        slide,
+        x=60,
+        y=456,
+        w=840,
+        h=46,
+        lines=[("Individual Project  •  Templates D & A", 30, False, SAPIENZA_GOLD_SOFT)],
+        align=PP_ALIGN.CENTER,
+    )
+    _set_notes(
+        slide,
+        "[0:00–0:45] (45s)\n"
+        "Good morning, everyone. I am Flavio Torresi, student ID 2044116, and today I am presenting "
+        "MPA2P: Market Prediction Accuracy Analysis on Polymarket Data.\n"
+        "This is an individual project for Large-Scale Data Management combining two course modules: "
+        "Large-Scale Analytical Data Management (Template D) and Large-Scale Batch Processing "
+        "(Template A).\n"
+        "Using Apache Spark, Apache Iceberg, and Garage S3 inside Docker, I built an experimental "
+        "lakehouse to evaluate both how accurately Polymarket prices predict real-world outcomes and "
+        "how distributed execution behaves against a single-node baseline under equal resources.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Slide 1: The Problem (Clearly Defined)
+# ---------------------------------------------------------------------------
+def build_slide_1_problem(slide: Slide) -> None:
+    _set_bg(slide, LIGHT_BG)
+    _add_sapienza_header(slide, "The Problem")
+
+    _add_box(
+        slide,
+        x=36,
+        y=90,
+        w=888,
+        h=112,
+        fill_color=SAPIENZA_RED,
+        border_color=SAPIENZA_GOLD,
+        border_pt=1.75,
+        lines=[
+            ("Core Question", 30, True, SAPIENZA_GOLD_SOFT),
+            ("How accurately do Polymarket prices predict winners?", 30, True, WHITE),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=4,
+    )
+
+    obstacles = [
+        (
+            36,
+            SAPIENZA_RED,
+            "65.1M",
+            48,
+            "5-Min Bars",
+            "+ 1.46M tokens",
+            "& 729K markets",
+        ),
+        (
+            340,
+            SAPIENZA_DARK,
+            "Async",
+            44,
+            "Settlement",
+            "Winners arrive",
+            "weeks later",
+        ),
+        (
+            644,
+            SAPIENZA_GOLD_DARK,
+            "Bias",
+            44,
+            "& Skew",
+            "0.99 close drift",
+            "& long markets",
+        ),
     ]
-    return ops
+    for ox, col, big, big_pt, sub, l1, l2 in obstacles:
+        _add_box(
+            slide,
+            x=ox,
+            y=222,
+            w=280,
+            h=290,
+            fill_color=WHITE,
+            border_color=BORDER_LIGHT,
+            border_pt=1.5,
+        )
+        _add_box(slide, ox + 24, 236, 232, 7, fill_color=col, rounded=True)
+        _add_text(
+            slide,
+            x=ox + 10,
+            y=248,
+            w=260,
+            h=68,
+            lines=[(big, big_pt, True, col)],
+            align=PP_ALIGN.CENTER,
+        )
+        _add_text(
+            slide,
+            x=ox + 10,
+            y=318,
+            w=260,
+            h=180,
+            lines=[
+                (sub, 30, True, CHARCOAL),
+                (l1, 30, False, CHARCOAL_MID),
+                (l2, 30, False, CHARCOAL_MID),
+            ],
+            align=PP_ALIGN.CENTER,
+            space_after_pt=4,
+        )
+
+    _set_notes(
+        slide,
+        "[0:45–2:00] (1m 15s)\n"
+        "Let us define the problem clearly. On Polymarket, shares in real-world outcomes trade between "
+        "0 and 1 USDC, acting as the crowd's implied probability that an event will happen. Our core "
+        "empirical question is simple: for outcomes that actually win, how close was Polymarket's "
+        "trading price to 1.00 before settlement, and which of the seven categories—Weather, Tech, "
+        "Culture, Finance, Politics, Sports, or Crypto—is predicted most accurately?\n"
+        "Answering this rigorously creates three concrete data-management challenges:\n"
+        "First, Volume: from the academic polymarket-users dataset spanning November 2022 to March "
+        "2026, our three source tables hold 65.1 million 5-minute OHLCV price bars (3.25 GB "
+        "uncompressed), 1.46 million conditional tokens, and 729 thousand markets. Joining and "
+        "aggregating across tens of millions of bars is non-trivial.\n"
+        "Second, asynchronous settlement: markets trade while unresolved and only receive a final "
+        "winner flag days or weeks later. A naive flat table would duplicate metadata 65 million times "
+        "and force expensive full-table rewrites on every resolution.\n"
+        "Third, measurement bias: markets often keep trading near 0.99 after an event has already "
+        "happened while waiting for formal on-chain close, and long multi-month elections generate "
+        "thousands of bars that would drown out short one-day markets if averaged naively.",
+    )
 
 
-def _run(cmd: list[str]) -> str:
-    resolved = shutil.which(cmd[0]) or cmd[0]
-    res = subprocess.run([resolved, *cmd[1:]], check=True, text=True, capture_output=True)
-    return res.stdout
+# ---------------------------------------------------------------------------
+# Slide 2: The Proposed Solution
+# ---------------------------------------------------------------------------
+def build_slide_2_solution(slide: Slide) -> None:
+    _set_bg(slide, LIGHT_BG)
+    _add_sapienza_header(slide, "The Proposed Solution")
+
+    rows = [
+        (
+            92,
+            "1",
+            SAPIENZA_RED,
+            "3 Normalized Iceberg Tables",
+            "Separate bars, tokens & markets—zero bar rewrites",
+        ),
+        (
+            238,
+            "2",
+            SAPIENZA_DARK,
+            "Decoupled Lakehouse + Spark",
+            "Prune monthly Parquet files before 3-table joins",
+        ),
+        (
+            384,
+            "3",
+            SAPIENZA_GOLD_DARK,
+            "Unbiased 2-Level Accuracy",
+            "Midpoint price, >= 1h cutoff, equal market weight",
+        ),
+    ]
+    for ry, num, col, head, body in rows:
+        _add_box(
+            slide,
+            x=36,
+            y=ry,
+            w=82,
+            h=126,
+            fill_color=col,
+            lines=[(num, 40, True, WHITE)],
+            align=PP_ALIGN.CENTER,
+            pad_lr=4,
+        )
+        _add_box(
+            slide,
+            x=130,
+            y=ry,
+            w=794,
+            h=126,
+            fill_color=WHITE,
+            border_color=BORDER_LIGHT,
+            border_pt=1.5,
+            lines=[
+                (head, 32, True, col),
+                (body, 30, False, CHARCOAL),
+            ],
+            align=PP_ALIGN.LEFT,
+            pad_lr=20,
+            space_after_pt=6,
+        )
+
+    _set_notes(
+        slide,
+        "[2:00–3:15] (1m 15s)\n"
+        "Our proposed solution tackles those three obstacles directly through three design choices.\n"
+        "First, instead of pre-joining everything into one giant denormalized table, we store "
+        "ohlcv_5m, predictions, and markets as three separate normalized Apache Iceberg tables. "
+        "We download just 1.27 GB compressed, avoid 65-million-row metadata duplication, and update "
+        "settled outcomes in-place on the small lookup tables without touching a single price bar.\n"
+        "Second, we pair Iceberg's analytical storage layer with Apache Spark's batch engine: Spark "
+        "pushes date, category, and winner filters into Iceberg metadata to skip irrelevant Parquet "
+        "files before shuffling data across the 3-table join.\n"
+        "Third, to guarantee fair accuracy measurements, we apply three safeguards: we take the "
+        "5-minute candle midpoint (open + close) / 2 to damp single-tick bid-ask bounce; we exclude "
+        "the final hour before close (hours_to_close >= 1) to eliminate post-event 0.99 settlement "
+        "drift; and we aggregate in two levels—averaging per market first, then per category—so every "
+        "resolved market carries equal weight.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Slide 3: System Architecture
+# ---------------------------------------------------------------------------
+def build_slide_3_architecture(slide: Slide) -> None:
+    _set_bg(slide, LIGHT_BG)
+    _add_sapienza_header(slide, "System Architecture")
+
+    pillars = [
+        (
+            36,
+            CHARCOAL_MID,
+            "Garage S3 v2.6",
+            [
+                ("Storage Layer", 30, True, CHARCOAL),
+                ("Rust S3 Store", 30, False, CHARCOAL_MID),
+                ("0 JVM Overhead", 30, True, SAPIENZA_RED),
+            ],
+        ),
+        (
+            348,
+            SAPIENZA_DARK,
+            "Iceberg 1.7 REST",
+            [
+                ("Table Layer", 30, True, CHARCOAL),
+                ("SQLite Catalog", 30, False, CHARCOAL_MID),
+                ("ACID & Pruning", 30, True, SAPIENZA_RED),
+            ],
+        ),
+        (
+            660,
+            SAPIENZA_RED,
+            "Spark 3.5 SQL",
+            [
+                ("Compute Layer", 30, True, CHARCOAL),
+                ("Master + Workers", 30, False, CHARCOAL_MID),
+                ("Joins & Gold Agg", 30, True, SAPIENZA_RED),
+            ],
+        ),
+    ]
+    for px, cap_col, header_txt, body_lines in pillars:
+        _add_box(
+            slide,
+            x=px,
+            y=92,
+            w=264,
+            h=64,
+            fill_color=cap_col,
+            lines=[(header_txt, 30, True, WHITE)],
+            align=PP_ALIGN.CENTER,
+            pad_lr=6,
+            word_wrap=False,
+        )
+        _add_box(
+            slide,
+            x=px,
+            y=164,
+            w=264,
+            h=222,
+            fill_color=WHITE,
+            border_color=BORDER_LIGHT,
+            border_pt=1.5,
+            lines=body_lines,
+            align=PP_ALIGN.CENTER,
+            space_after_pt=12,
+        )
+
+    for ax in (307, 619):
+        _add_box(
+            slide,
+            x=ax,
+            y=248,
+            w=34,
+            h=42,
+            fill_color=SAPIENZA_GOLD,
+            rounded=False,
+            shape_type=MSO_SHAPE.RIGHT_ARROW,
+        )
+
+    _add_box(
+        slide,
+        x=36,
+        y=408,
+        w=888,
+        h=104,
+        fill_color=SURFACE_TINT,
+        border_color=SAPIENZA_RED,
+        border_pt=2.0,
+        lines=[
+            ("100% Dockerized Stack  (13.5 GB Total Cap)", 30, True, SAPIENZA_RED),
+            ("Spark pushes filters into Iceberg before reading S3", 30, False, CHARCOAL),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=4,
+    )
+
+    _set_notes(
+        slide,
+        "[3:15–4:30] (1m 15s)\n"
+        "Moving to the architecture, the entire system runs in reproducible, resource-capped Docker "
+        "containers organized into three decoupled layers.\n"
+        "On the left is Garage S3 v2.6, a lightweight open-source S3-compatible object store written "
+        "in Rust. We chose Garage over archived MinIO Community Edition because it uses only 50 to "
+        "150 MB of RAM with zero JVM overhead and path-style S3 access, storing both Parquet data "
+        "files and Iceberg metadata.\n"
+        "In the center is the official Apache Iceberg 1.7 REST Catalog backed by SQLite, which "
+        "coordinates atomic commits, hidden monthly partitioning, and manifest statistics.\n"
+        "On the right is Apache Spark 3.5.4 running in Standalone mode with a Master, configurable "
+        "Workers, and a History Server that records shuffle and spill telemetry.\n"
+        "Notice how tightly the two course modules interact: Spark talks to the Iceberg catalog "
+        "before touching Garage S3, pruning files early and committing atomic Gold tables back to "
+        "object storage, all inside a strict 13.5 GB total container budget.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Slide 4: The 4-Stage Spark Pipeline
+# ---------------------------------------------------------------------------
+def build_slide_4_spark_pipeline(slide: Slide) -> None:
+    _set_bg(slide, LIGHT_BG)
+    _add_sapienza_header(slide, "The 4-Stage Spark Pipeline")
+
+    stages = [
+        (36, CHARCOAL_MID, "1. Ingest", "Cast types", "Month sort"),
+        (264, SAPIENZA_DARK, "2. MERGE", "Settle late", "outcomes"),
+        (492, SAPIENZA_RED, "3. Join", "3 tables +", ">= 1h filter"),
+        (720, SAPIENZA_ROSE, "4. Gold", "Category", "rankings"),
+    ]
+    for sx, bg, l1, l2, l3 in stages:
+        _add_box(
+            slide,
+            x=sx,
+            y=92,
+            w=204,
+            h=184,
+            fill_color=bg,
+            lines=[
+                (l1, 32, True, WHITE),
+                (l2, 30, False, OFF_WHITE),
+                (l3, 30, False, OFF_WHITE),
+            ],
+            align=PP_ALIGN.CENTER,
+            pad_lr=6,
+            space_after_pt=2,
+        )
+
+    for ax in (243, 471, 699):
+        _add_box(
+            slide,
+            x=ax,
+            y=168,
+            w=18,
+            h=30,
+            fill_color=SAPIENZA_GOLD,
+            rounded=False,
+            shape_type=MSO_SHAPE.RIGHT_ARROW,
+        )
+
+    # Bottom 2 Data-Flow Summary Cards
+    _add_box(
+        slide,
+        x=36,
+        y=298,
+        w=432,
+        h=214,
+        fill_color=WHITE,
+        border_color=BORDER_LIGHT,
+        border_pt=1.5,
+    )
+    _add_box(slide, 60, 312, 384, 7, fill_color=SAPIENZA_RED, rounded=True)
+    _add_text(
+        slide,
+        x=50,
+        y=328,
+        w=404,
+        h=172,
+        lines=[
+            ("Level 1: Per-Market Agg", 30, True, SAPIENZA_RED),
+            ("21.4M valid bars (>= 1h)", 30, False, CHARCOAL),
+            ("→ 395K winning markets", 30, False, CHARCOAL_MID),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=6,
+    )
+
+    _add_box(
+        slide,
+        x=492,
+        y=298,
+        w=432,
+        h=214,
+        fill_color=WHITE,
+        border_color=BORDER_LIGHT,
+        border_pt=1.5,
+    )
+    _add_box(slide, 516, 312, 384, 7, fill_color=SAPIENZA_GOLD_DARK, rounded=True)
+    _add_text(
+        slide,
+        x=506,
+        y=328,
+        w=404,
+        h=172,
+        lines=[
+            ("Level 2: Category Rank", 30, True, SAPIENZA_GOLD_DARK),
+            ("7 categories × 4 horizons", 30, False, CHARCOAL),
+            ("Avg price, VWAP & error", 30, False, CHARCOAL_MID),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=6,
+    )
+
+    _set_notes(
+        slide,
+        "[4:30–5:50] (1m 20s)\n"
+        "The batch workload runs as four sequential PySpark jobs with Adaptive Query Execution enabled "
+        "and 32 shuffle partitions.\n"
+        "In Stage 1, Spark reads raw Parquet, converts epoch-nanosecond timestamps to Spark microsecond "
+        "timestamps, casts string market IDs to 64-bit integers, verifies zero prices lie outside "
+        "[0, 1], computes the candle midpoint bar_price, and writes ohlcv_5m partitioned by month "
+        "and sorted by prediction_id and timestamp. It also masks the final 30 days of resolutions "
+        "to simulate live unresolved markets.\n"
+        "In Stage 2, Spark executes transactional Iceberg MERGE INTO statements to settle that 30-day "
+        "holdout and runs snapshot time-travel queries to audit the change.\n"
+        "In Stage 3, Spark pre-filters for winning tokens and the seven canonical categories, joins "
+        "all three tables, drops bars within the final hour before close, assigns time-to-close "
+        "horizons (>7d, 1d–7d, 1h–24h, and ALL), and aggregates 21.4 million valid bars into Level-1 "
+        "metrics for 395 thousand winning markets.\n"
+        "Finally, Stage 4 performs Level-2 aggregation across the 7 categories and 4 horizons, "
+        "computing simple accuracy, volume-weighted VWAP, prediction error, and volatility before "
+        "writing Gold Iceberg tables and exporting CSV/JSON reports.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Slide 5: Apache Iceberg (Crystal Clear)
+# ---------------------------------------------------------------------------
+def build_slide_5_iceberg(slide: Slide) -> None:
+    _set_bg(slide, LIGHT_BG)
+    _add_sapienza_header(slide, "Why Apache Iceberg?")
+
+    features = [
+        (
+            92,
+            SAPIENZA_RED,
+            "0",
+            "Bar Rewrites",
+            "In-Place ACID MERGE INTO",
+            "Updates 54.3K mkts; 65.1M bars untouched",
+        ),
+        (
+            238,
+            SAPIENZA_DARK,
+            "+196K",
+            "New Winners",
+            "Snapshot Time Travel (Pre vs. Post)",
+            "Compares tables before vs. after settlement",
+        ),
+        (
+            384,
+            SAPIENZA_GOLD_DARK,
+            "92.7%",
+            "Files Skipped",
+            "Manifest & Month-Partition Pruning",
+            "3-month Politics query reads just 3 of 41 files",
+        ),
+    ]
+    for fy, col, big_stat, stat_sub, head, desc in features:
+        _add_box(
+            slide,
+            x=36,
+            y=fy,
+            w=212,
+            h=126,
+            fill_color=col,
+            lines=[
+                (big_stat, 42, True, WHITE),
+                (stat_sub, 30, False, OFF_WHITE),
+            ],
+            align=PP_ALIGN.CENTER,
+            pad_lr=6,
+            space_after_pt=2,
+        )
+        _add_box(
+            slide,
+            x=260,
+            y=fy,
+            w=664,
+            h=126,
+            fill_color=WHITE,
+            border_color=BORDER_LIGHT,
+            border_pt=1.5,
+            lines=[
+                (head, 30, True, col),
+                (desc, 30, False, CHARCOAL),
+            ],
+            align=PP_ALIGN.LEFT,
+            pad_lr=18,
+            space_after_pt=6,
+        )
+
+    _set_notes(
+        slide,
+        "[5:50–7:05] (1m 15s)\n"
+        "Why use Apache Iceberg instead of plain Parquet folders on S3? This slide isolates three "
+        "concrete table-management capabilities verified on our full dataset.\n"
+        "First, in-place ACID MERGE INTO: when 54.3 thousand held-out markets and 393 thousand tokens "
+        "settle in Stage 2, Iceberg atomically updates only the small markets and predictions tables "
+        "in about 33 seconds, leaving the ohlcv_5m snapshot ID completely unchanged—zero rewrites of "
+        "our 65.1 million price bars.\n"
+        "Second, Snapshot Time Travel via VERSION AS OF: we query the exact same tables before and "
+        "after settlement, confirming binary resolved markets grow from 163.8 thousand to 218.1 "
+        "thousand and winning conditional tokens jump by +196.5 thousand (from 471.3K to 667.8K). "
+        "This guarantees reproducible historical audits.\n"
+        "Third, hidden month-partition and manifest pruning: because ohlcv_5m is partitioned by "
+        "months(timestamp), Iceberg stores min/max timestamp bounds per Parquet file. On a targeted "
+        "3-month Politics query (September to December 2024), Iceberg skips 92.7% of data files—"
+        "reading only 3 of the 41 Parquet files in full history.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Slide 6: Two Evaluation Scenarios: S1 & S2 (No "2x2" Jargon)
+# ---------------------------------------------------------------------------
+def build_slide_6_scenarios(slide: Slide) -> None:
+    _set_bg(slide, LIGHT_BG)
+    _add_sapienza_header(slide, "Two Evaluation Scenarios: S1 & S2")
+
+    # Top: Two Dataset Scenarios
+    _add_box(
+        slide,
+        x=36,
+        y=90,
+        w=432,
+        h=54,
+        fill_color=CHARCOAL_MID,
+        lines=[("Scenario S1 — 1-Year Slice", 30, True, WHITE)],
+        align=PP_ALIGN.CENTER,
+    )
+    _add_box(
+        slide,
+        x=36,
+        y=150,
+        w=432,
+        h=136,
+        fill_color=SURFACE_TINT,
+        border_color=BORDER_LIGHT,
+        border_pt=1.5,
+        lines=[
+            ("18.4M Bars  •  41K Mkts", 30, True, CHARCOAL),
+            ("Fits in RAM (2024–2025)", 30, False, CHARCOAL_MID),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=6,
+    )
+
+    _add_box(
+        slide,
+        x=492,
+        y=90,
+        w=432,
+        h=54,
+        fill_color=SAPIENZA_RED,
+        lines=[("Scenario S2 — Full History", 30, True, WHITE)],
+        align=PP_ALIGN.CENTER,
+    )
+    _add_box(
+        slide,
+        x=492,
+        y=150,
+        w=432,
+        h=136,
+        fill_color=WHITE,
+        border_color=SAPIENZA_RED,
+        border_pt=1.75,
+        lines=[
+            ("65.1M Bars  •  729K Mkts", 30, True, SAPIENZA_RED),
+            ("Stresses RAM (2022–2026)", 30, False, CHARCOAL_MID),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=6,
+    )
+
+    # Middle Connector Banner (Plain-English explanation of the 4 runs)
+    _add_box(
+        slide,
+        x=36,
+        y=304,
+        w=888,
+        h=56,
+        fill_color=SAPIENZA_DARK,
+        lines=[("Each scenario runs on 2 Docker setups (4 runs total)", 30, True, SAPIENZA_GOLD_SOFT)],
+        align=PP_ALIGN.CENTER,
+    )
+
+    # Bottom: Equal-Budget Single vs. Distributed
+    _add_box(
+        slide,
+        x=36,
+        y=376,
+        w=432,
+        h=136,
+        fill_color=WHITE,
+        border_color=CHARCOAL_MID,
+        border_pt=1.75,
+        lines=[
+            ("Single-Node Baseline", 30, True, CHARCOAL),
+            ("1 Worker: 4 vCPU, 8 GB (6g)", 30, False, CHARCOAL_MID),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=6,
+    )
+    _add_box(
+        slide,
+        x=492,
+        y=376,
+        w=432,
+        h=136,
+        fill_color=WHITE,
+        border_color=SAPIENZA_RED,
+        border_pt=1.75,
+        lines=[
+            ("Distributed (Equal Budget)", 30, True, SAPIENZA_RED),
+            ("2 Workers: 2 vCPU, 4 GB each", 30, False, CHARCOAL_MID),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=6,
+    )
+
+    _set_notes(
+        slide,
+        "[7:05–8:15] (1m 10s)\n"
+        "To evaluate how distribution scales with data volume, we define two deterministic workload "
+        "scenarios—S1 and S2—and test each scenario on two Docker cluster setups, producing four "
+        "complete benchmark runs from clean volumes.\n"
+        "Scenario S1 is a one-year slice from July 2024 to June 2025 containing 18.4 million price "
+        "bars and 41 thousand markets. It fits comfortably in memory, exposing baseline coordination "
+        "and shuffle overhead.\n"
+        "Scenario S2 is the full 3.5-year history containing all 65.1 million bars and 729 thousand "
+        "markets, scaling up join and aggregation volume to trigger real memory pressure.\n"
+        "Crucially, both cluster topologies receive the exact same total worker budget of 4 vCPUs and "
+        "8 GB of RAM: our single-node baseline uses one 4-core worker with a 6 GB JVM heap, while our "
+        "distributed cluster splits that budget across two 2-core, 4 GB workers with 2560 MB heaps "
+        "each. Keeping total hardware identical lets us isolate the pure trade-offs of distribution.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Slide 7: Results (Part 1) — System Performance & Trade-Offs
+# ---------------------------------------------------------------------------
+def build_slide_7_results_perf(slide: Slide) -> None:
+    _set_bg(slide, LIGHT_BG)
+    _add_sapienza_header(slide, "Results: System Performance")
+
+    max_sec = 354.6
+    max_bar_w = 395.0
+    rows = [
+        (90, "S1 Single", 138.9, CHARCOAL_MID, "138.9s  (132k/s)"),
+        (152, "S1 Dist.", 151.6, SAPIENZA_RED, "151.6s  (0.92×)"),
+        (220, "S2 Single", 317.7, CHARCOAL_MID, "317.7s  (205k/s)"),
+        (282, "S2 Dist.", 354.6, SAPIENZA_RED, "354.6s  (0.90×)"),
+    ]
+    for ry, label, sec, bar_col, stat_txt in rows:
+        _add_text(
+            slide,
+            x=36,
+            y=ry,
+            w=178,
+            h=52,
+            lines=[(label, 30, True, CHARCOAL)],
+            align=PP_ALIGN.RIGHT,
+            word_wrap=False,
+        )
+        _add_box(slide, 226, ry + 6, max_bar_w, 40, fill_color=TRACK_LIGHT, rounded=False)
+        bw = round((sec / max_sec) * max_bar_w, 1)
+        _add_box(slide, 226, ry + 6, bw, 40, fill_color=bar_col, rounded=False)
+        _add_text(
+            slide,
+            x=632,
+            y=ry,
+            w=292,
+            h=52,
+            lines=[(stat_txt, 30, True, CHARCOAL)],
+            align=PP_ALIGN.LEFT,
+            word_wrap=False,
+        )
+
+    # Bottom 3 Concise Root-Cause Cards explaining 0.90x
+    causes = [
+        (36, SAPIENZA_RED, "Heap Split", "+40% disk spill", "1.19 → 1.66 GB"),
+        (340, CHARCOAL_MID, "Net Shuffle", "6.7 GB moved", "over Docker net"),
+        (644, SAPIENZA_GOLD_DARK, "Shared Host", "1 SSD & CPU;", "< 1e-6 parity"),
+    ]
+    for cx, col, head, l1, l2 in causes:
+        _add_box(
+            slide,
+            x=cx,
+            y=354,
+            w=280,
+            h=158,
+            fill_color=WHITE,
+            border_color=BORDER_LIGHT,
+            border_pt=1.5,
+        )
+        _add_box(slide, cx + 24, 364, 232, 6, fill_color=col, rounded=True)
+        _add_text(
+            slide,
+            x=cx + 10,
+            y=374,
+            w=260,
+            h=132,
+            lines=[
+                (head, 30, True, col),
+                (l1, 30, False, CHARCOAL),
+                (l2, 30, False, CHARCOAL_MID),
+            ],
+            align=PP_ALIGN.CENTER,
+            space_after_pt=2,
+        )
+
+    _set_notes(
+        slide,
+        "[8:15–9:40] (1m 25s)\n"
+        "Here are our system performance results across all four runs.\n"
+        "In Scenario S1, single-node finished all four stages in 138.9 seconds (132 thousand bars per "
+        "second), while the two-worker cluster took 151.6 seconds—a 0.92x speedup.\n"
+        "In Scenario S2, throughput jumped by over 50% as Spark startup overhead amortized: single-node "
+        "completed all 65.1 million bars in 317.7 seconds at 205 thousand bars per second, while "
+        "distributed finished in 354.6 seconds—a 0.90x speedup. Stage 1 ingestion accounted for "
+        "67 to 69% of total runtime, and automated tests verified numerical equivalence within 1e-6 "
+        "across all 28 category-by-horizon outputs.\n"
+        "Why did two workers run roughly 10% slower under equal resources? Spark History telemetry "
+        "pinpoints three concrete trade-offs:\n"
+        "First, heap fragmentation: splitting one 6 GB JVM into two 2.5 GB JVMs shrank per-executor "
+        "execution memory, increasing S2 disk spill by 40% (from 1.19 to 1.66 GB) and memory spill "
+        "by 48% (from 5.9 to 8.7 GB).\n"
+        "Second, network shuffle: both setups moved 6.72 GB of shuffle data at S2, but two workers "
+        "had to serialize blocks across the Docker bridge network.\n"
+        "Third, single-host contention: all containers share one physical SSD and CPU scheduler, so "
+        "horizontal scaling on one laptop adds coordination overhead without adding disk bandwidth. "
+        "Across independent physical hosts with separate disks and NICs, parallel scanning would "
+        "scale positively.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Slide 8: Results (Part 2) — Polymarket Prediction Accuracy
+# ---------------------------------------------------------------------------
+def build_slide_8_results_accuracy(slide: Slide) -> None:
+    _set_bg(slide, LIGHT_BG)
+    _add_sapienza_header(slide, "Results: Polymarket Accuracy")
+
+    categories = [
+        ("Weather", 86.4, SAPIENZA_RED),
+        ("Tech", 83.9, SAPIENZA_ROSE),
+        ("Culture", 83.7, SAPIENZA_ROSE),
+        ("Finance", 78.8, SAPIENZA_DARK),
+        ("Politics", 78.3, SAPIENZA_DARK),
+        ("Sports", 71.7, MUTED_GRAY),
+        ("Crypto", 64.7, SAPIENZA_GOLD_DARK),
+    ]
+    y0 = 90
+    row_h = 52
+    gap = 10
+    max_bar = 270.0  # 100% = 270pt
+
+    for idx, (cat, pct, bcol) in enumerate(categories):
+        ry = y0 + idx * (row_h + gap)
+        _add_text(
+            slide,
+            x=36,
+            y=ry,
+            w=148,
+            h=row_h,
+            lines=[(cat, 30, True, CHARCOAL)],
+            align=PP_ALIGN.RIGHT,
+            word_wrap=False,
+        )
+        _add_box(slide, 196, ry + 6, max_bar, 40, fill_color=TRACK_LIGHT, rounded=False)
+        bw = round((pct / 100.0) * max_bar, 1)
+        _add_box(slide, 196, ry + 6, bw, 40, fill_color=bcol, rounded=False)
+        _add_text(
+            slide,
+            x=476,
+            y=ry,
+            w=116,
+            h=row_h,
+            lines=[(f"{pct:.1f}%", 30, True, CHARCOAL)],
+            align=PP_ALIGN.LEFT,
+            word_wrap=False,
+        )
+
+    _add_box(
+        slide,
+        x=604,
+        y=90,
+        w=320,
+        h=422,
+        fill_color=SAPIENZA_RED,
+        border_color=SAPIENZA_GOLD,
+        border_pt=2.0,
+    )
+    _add_text(
+        slide,
+        x=616,
+        y=104,
+        w=296,
+        h=72,
+        lines=[("395K", 54, True, WHITE)],
+        align=PP_ALIGN.CENTER,
+    )
+    _add_text(
+        slide,
+        x=616,
+        y=178,
+        w=296,
+        h=90,
+        lines=[
+            ("Winning Markets", 30, True, OFF_WHITE),
+            ("$20.4B Volume", 30, False, SAPIENZA_GOLD_SOFT),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=4,
+    )
+    _add_box(slide, 654, 282, 220, 3, fill_color=SAPIENZA_GOLD, rounded=False)
+    _add_text(
+        slide,
+        x=616,
+        y=298,
+        w=296,
+        h=94,
+        lines=[
+            ("VWAP > Avg", 30, True, SAPIENZA_GOLD_SOFT),
+            ("in all 7 domains", 30, False, WHITE),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=2,
+    )
+    _add_text(
+        slide,
+        x=616,
+        y=404,
+        w=296,
+        h=94,
+        lines=[
+            ("Tech: 91.1%", 30, True, SAPIENZA_GOLD_SOFT),
+            ("at 1h–24h", 30, False, WHITE),
+        ],
+        align=PP_ALIGN.CENTER,
+        space_after_pt=2,
+    )
+
+    _set_notes(
+        slide,
+        "[9:40–11:00] (1m 20s)\n"
+        "Now let us turn to our empirical findings on the full S2 dataset, covering 394,934 distinct "
+        "winning markets, 21.41 million bars at least one hour before close, and 20.38 billion "
+        "dollars in trading volume.\n"
+        "Weather ranks first with an 86.4% mean winning-outcome price (and 91.9% VWAP), followed "
+        "closely by Tech at 83.9% and Culture at 83.7%. Finance at 78.8% and Politics at 78.3% "
+        "(representing 6.1 billion dollars in volume) sit in the middle tier.\n"
+        "Sports at 71.7% and Crypto at 64.7% rank lowest. Together they account for 81.7% of all "
+        "resolved markets and are heavily populated by short-duration live-game and intraday "
+        "price-target contracts where uncertainty remains high right up to the final hour.\n"
+        "Two overarching patterns emerge: first, volume-weighted VWAP outperforms simple average "
+        "price in every single category, confirming that larger capital trades at better-calibrated "
+        "probabilities; second, structured domains sharpen dramatically inside the 1h-to-24h window, "
+        "with Tech reaching 91.1% and Weather reaching 89.4%.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Slide 9: AI Disclosure (Collaborative, R8-Compliant)
+# ---------------------------------------------------------------------------
+def build_slide_9_ai_disclosure(slide: Slide) -> None:
+    _set_bg(slide, SAPIENZA_RED)
+    _add_sapienza_header(slide, "AI Disclosure", dark=True)
+
+    _add_box(
+        slide,
+        x=36,
+        y=90,
+        w=888,
+        h=62,
+        fill_color=SAPIENZA_DARK,
+        border_color=SAPIENZA_GOLD,
+        border_pt=1.75,
+        lines=[("Co-developed with Google Antigravity (Gemini)", 30, True, SAPIENZA_GOLD_SOFT)],
+        align=PP_ALIGN.CENTER,
+    )
+
+    phases = [
+        (
+            170,
+            "1. Design & Tech Stack",
+            "Student steered choices & pivots; AI mapped trade-offs",
+        ),
+        (
+            288,
+            "2. Build & Debugging",
+            "AI wrote Docker, Spark & QA code under student guidance",
+        ),
+        (
+            406,
+            "3. Analysis, Docs & Slides",
+            "Iterative AI drafting paired with student evaluation",
+        ),
+    ]
+    for py, head, body in phases:
+        _add_box(
+            slide,
+            x=36,
+            y=py,
+            w=888,
+            h=104,
+            fill_color=SAPIENZA_CARD,
+            border_color=SAPIENZA_GOLD,
+            border_pt=1.25,
+        )
+        _add_box(slide, 50, py + 14, 8, 76, fill_color=SAPIENZA_GOLD, rounded=True)
+        _add_text(
+            slide,
+            x=72,
+            y=py + 6,
+            w=836,
+            h=92,
+            lines=[
+                (head, 30, True, SAPIENZA_GOLD_SOFT),
+                (body, 30, False, WHITE),
+            ],
+            align=PP_ALIGN.LEFT,
+            space_after_pt=4,
+        )
+
+    _set_notes(
+        slide,
+        "[11:00–12:00] (1m 00s) — Total Speech Time: ~12 minutes (<= 20-min Kawasaki Cap)\n"
+        "Finally, to disclose the use of AI tools transparently: this project was developed through "
+        "continuous collaboration with Google Antigravity powered by Gemini.\n"
+        "In the design phase, I steered the architectural decisions and changed the technology stack—"
+        "moving to Garage S3 and the normalized three-table Iceberg schema—while the AI helped map "
+        "technical trade-offs and syllabus alignment.\n"
+        "During implementation, the AI wrote the Docker Compose setups, the four-stage PySpark "
+        "pipeline, and the automated QA test suite under my direction, and we iterated together "
+        "through debugging, experimental analysis, documentation, and these slides as I evaluated "
+        "every output.\n"
+        "Thank you for your attention—I am happy to answer your questions.",
+    )
+
+
+def build_presentation(out_path: Path) -> Path:
+    """Create and save the 10-slide widescreen Sapienza-styled MPA2P presentation."""
+    prs = Presentation()
+    prs.slide_width = Pt(SLIDE_W_PT)
+    prs.slide_height = Pt(SLIDE_H_PT)
+    blank_layout = prs.slide_layouts[6]
+
+    builders = [
+        build_slide_0_title,
+        build_slide_1_problem,
+        build_slide_2_solution,
+        build_slide_3_architecture,
+        build_slide_4_spark_pipeline,
+        build_slide_5_iceberg,
+        build_slide_6_scenarios,
+        build_slide_7_results_perf,
+        build_slide_8_results_accuracy,
+        build_slide_9_ai_disclosure,
+    ]
+    for fn in builders:
+        slide = prs.slides.add_slide(blank_layout)
+        fn(slide)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    prs.save(str(out_path))
+    return out_path
+
+
+def verify_presentation(pptx_path: Path) -> dict[str, int | float | bool]:
+    """Verify Guy Kawasaki 10/20/30 constraints, bounds, no slide counters, no (R*), and Slide 9."""
+    prs = Presentation(str(pptx_path))
+    slide_count = len(prs.slides)
+    if slide_count != 10:
+        raise AssertionError(f"Expected 10 slides (<=10), got {slide_count}")
+
+    min_seen_pt = 999.0
+    total_runs = 0
+    for s_idx, slide in enumerate(prs.slides, start=1):
+        notes_txt = slide.notes_slide.notes_text_frame.text.strip()
+        if not notes_txt:
+            raise AssertionError(f"Slide {s_idx - 1} is missing speaker notes.")
+
+        for shape in slide.shapes:
+            left_pt = shape.left.pt
+            top_pt = shape.top.pt
+            right_pt = left_pt + shape.width.pt
+            bottom_pt = top_pt + shape.height.pt
+            if left_pt < -1 or top_pt < -1 or right_pt > SLIDE_W_PT + 1 or bottom_pt > SLIDE_H_PT + 1:
+                raise AssertionError(
+                    f"Slide {s_idx - 1} shape out of bounds: ({left_pt}, {top_pt}) -> ({right_pt}, {bottom_pt})"
+                )
+            if not shape.has_text_frame:
+                continue
+            for p in shape.text_frame.paragraphs:
+                for r in p.runs:
+                    txt = r.text.strip()
+                    if not txt:
+                        continue
+                    if txt == f"{s_idx}/10":
+                        raise AssertionError(f"Slide {s_idx - 1} contains slide counter {txt!r}")
+                    if re.search(r"\(R\d+\)|\bR[1-8]\b", txt):
+                        raise AssertionError(f"Slide {s_idx - 1} contains requirement tag in {txt!r}")
+                    total_runs += 1
+                    if r.font.size is None:
+                        raise AssertionError(f"Slide {s_idx - 1} run {r.text!r} missing font size")
+                    sz = round(r.font.size.pt, 2)
+                    min_seen_pt = min(min_seen_pt, sz)
+                    if sz < MIN_FONT_PT:
+                        raise AssertionError(
+                            f"Slide {s_idx - 1} run {r.text!r} has {sz}pt < {MIN_FONT_PT}pt minimum"
+                        )
+
+    s0_text = " ".join(
+        r.text
+        for sh in prs.slides[0].shapes
+        if sh.has_text_frame
+        for p in sh.text_frame.paragraphs
+        for r in p.runs
+    )
+    if "Torresi Flavio - 2044116" not in s0_text:
+        raise AssertionError("Slide 0 missing author header 'Torresi Flavio - 2044116'.")
+
+    s9_text = " ".join(
+        r.text
+        for sh in prs.slides[9].shapes
+        if sh.has_text_frame
+        for p in sh.text_frame.paragraphs
+        for r in p.runs
+    )
+    for required_term in ("AI Disclosure", "Antigravity", "Co-developed"):
+        if required_term not in s9_text:
+            raise AssertionError(f"Slide 9 missing required collaborative disclosure term: {required_term!r}")
+    if "mastery" in s9_text.lower():
+        raise AssertionError("Slide 9 must omit oral-exam mastery claim.")
+
+    return {
+        "slides": slide_count,
+        "min_font_pt": min_seen_pt,
+        "text_runs_checked": total_runs,
+        "no_slide_counters": True,
+        "no_r_tags": True,
+        "r8_collaborative_slide_verified": True,
+    }
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Apply batch JSON and charts to Google Slides.")
-    parser.add_argument("--presentation-id", required=True, help="Target Google Slides ID")
+    parser = argparse.ArgumentParser(description="Generate the 10-slide Sapienza MPA2P .pptx presentation.")
     parser.add_argument(
-        "--batch-out",
-        default=None,
-        help="Optional path to write the generated batch JSON file",
-    )
-    parser.add_argument(
-        "--preview-dir",
-        default=None,
-        help="Optional directory to export all 9 slide PNG thumbnails",
+        "--out",
+        default=str(DEFAULT_OUT),
+        help=f"Output .pptx file path (default: {DEFAULT_OUT})",
     )
     args = parser.parse_args()
 
-    ops = build_batch_operations()
-    batch_path = (
-        Path(args.batch_out)
-        if args.batch_out
-        else Path.cwd() / "slides_batch.json"
-    )
-    batch_path.parent.mkdir(parents=True, exist_ok=True)
-    batch_path.write_text(json.dumps(ops, indent=2) + "\n", encoding="utf-8")
-
-    batch_out = _run(
-        ["gslides", "mutate", "batch", args.presentation_id, "-f", str(batch_path), "--json"]
-    )
-    batch_info = json.loads(batch_out)
-    resolved = batch_info.get("resolved_ids", {})
-
-    slide_ids = [
-        "p",
-        resolved["SLIDE_2"],
-        resolved["SLIDE_3"],
-        resolved["SLIDE_4"],
-        resolved["SLIDE_5"],
-        resolved["SLIDE_6"],
-        resolved["SLIDE_7"],
-        resolved["SLIDE_8"],
-        resolved["SLIDE_9"],
-    ]
-
-    chart_placements = [
-        (resolved["SLIDE_6"], CHARTS_DIR / "benchmark_runtime_speedup.png"),
-        (resolved["SLIDE_7"], CHARTS_DIR / "shuffle_and_pruning.png"),
-        (resolved["SLIDE_8"], CHARTS_DIR / "category_accuracy.png"),
-    ]
-    for slide_id, chart_path in chart_placements:
-        _run(
-            [
-                "gslides",
-                "mutate",
-                "insert-image-from-file",
-                args.presentation_id,
-                "--slide",
-                slide_id,
-                "--file",
-                str(chart_path),
-                "--x",
-                "120",
-                "--y",
-                "68",
-                "--width",
-                "480",
-                "--height",
-                "216",
-            ]
-        )
-
-    if args.preview_dir:
-        preview_dir = Path(args.preview_dir)
-        preview_dir.mkdir(parents=True, exist_ok=True)
-        for idx, sid in enumerate(slide_ids, start=1):
-            out_png = preview_dir / f"slide_{idx:02d}_{sid}.png"
-            _run(
-                [
-                    "gslides",
-                    "readonly",
-                    "export-thumbnail",
-                    args.presentation_id,
-                    str(out_png),
-                    "--slide",
-                    sid,
-                ]
-            )
-
-    print(json.dumps({"presentation_id": args.presentation_id, "slide_ids": slide_ids}, indent=2))
+    out_path = build_presentation(Path(args.out))
+    report = verify_presentation(out_path)
+    print(f"Saved presentation: {out_path}")
+    print(f"Verification passed: {report}")
 
 
 if __name__ == "__main__":
