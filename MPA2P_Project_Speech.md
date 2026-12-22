@@ -1,9 +1,9 @@
-# MPA2P — Oral Presentation Script & Defense Guide
+# MPA2P — Presentation Script & Technical Q&A
 
 **Presenter:** Torresi Flavio (Matricola `2044116`)  
 **Course:** Large-Scale Data Management — A.Y. 2026–2027 (Sapienza Università di Roma)  
 **Presentation Pack:** `MPA2P_Project_Presentation.pptx` (10 slides) + `MPA2P_Project_Presentation.pdf`  
-**Target Speaking Time:** ~12 minutes (leaves ~8 minutes for oral examination Q&A in a 20-minute slot)  
+**Target Speaking Time:** ~12 minutes (leaves ~8 minutes for Q&A in a 20-minute slot)  
 **Data Synchronization:** Synchronized 100% with the committed benchmark artifacts in `results/benchmark_summary.json`, `results/benchmark_table.csv`, and `results/distributed_S2/category_accuracy.csv`.
 
 ---
@@ -166,7 +166,7 @@ Thank you very much for your attention—I am happy to take any questions.
 
 ---
 
-## Oral Defense Q&A Cheat-Sheet
+## Technical Q&A Quick-Reference
 
 1. **Q: Why does Stage 2 report `218,100` resolved markets while Stage 3/4 evaluates `394,934` winning markets?**  
    **A:** In `markets.parquet`, `outcome_yes` is only populated for binary Yes/No markets (`218,100` post-settlement at S2). Multi-outcome markets leave `outcome_yes = NULL` and record resolution via `predictions.winner = true`. Stage 3 joins on `predictions.winner = true` across the 7 canonical categories (excluding `Untagged`) and retains markets with at least one bar `>= 1h` before close, yielding `394,934` distinct winning markets.

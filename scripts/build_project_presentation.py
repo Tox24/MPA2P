@@ -879,7 +879,7 @@ def build_slide_3_solution(slide: Slide) -> None:
         w=232,
         h=46,
         specs=[
-            ("ORAL-DEFENSE METHODOLOGY", BODY_FONT, 10.5, True, SAP_GOLD, 1),
+            ("ACCURACY MEASUREMENT", BODY_FONT, 10.5, True, SAP_GOLD, 1),
             ("3 Anti-Bias Safeguards", HEAD_FONT, 19.5, True, WHITE, 0),
         ],
         line_spacing=1.08,
