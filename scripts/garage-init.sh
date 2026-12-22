@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 
+# Use rpc_secret from the mounted /etc/garage.toml so CLI and server always match.
+unset GARAGE_RPC_SECRET
+
 GARAGE_BIN="${GARAGE_BIN:-/usr/local/bin/garage}"
 if [ ! -x "$GARAGE_BIN" ]; then
     GARAGE_BIN="/garage"

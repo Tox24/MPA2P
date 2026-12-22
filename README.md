@@ -151,12 +151,3 @@ python -m unittest -v tests/test_pipeline_validation.py
 - **Prediction Accuracy (S2, `394,934` winning markets, `21,414,824` bars >= 1h):** **Weather** ranked #1 (**86.44%** mean winning-outcome price, `n=18,475`), followed by **Tech** (**83.92%**), **Culture** (**83.71%**), **Finance** (**78.80%**), **Politics** (**78.27%**), **Sports** (**71.72%**), and **Crypto** (**64.67%**).
 
 See [docs/experimental_report.md](docs/experimental_report.md) for full tables and analysis.
-
----
-
-## 6. Oral-Defense Methodological Notes
-
-1. **Why `bar_price = (open + close) / 2`:** Using the midpoint of each 5-minute candle reduces bid-ask bounce and single-trade endpoint jitter on the closing tick while guaranteeing `bar_price ∈ [0, 1]`.
-2. **Why `hours_to_close >= 1.0`:** Prediction markets frequently trade near `0.99` after an outcome is already known in the real world but before formal on-chain resolution (`close_time`). Filtering out the final hour before close—and bucketing remaining bars into `>7d`, `1d-7d`, `1h-24h`, and `ALL`—prevents post-event settlement inflation.
-3. **Why Two-Level Market Weighting:** Stage 3 first aggregates bars per `(market_id, prediction_id, category, horizon_bucket)`, and Stage 4 averages across markets within each category. This gives every resolved market equal weight rather than letting long-lived, high-frequency markets (e.g., multi-month elections) dominate short-duration markets.
-4. **Single-Host Docker I/O Caveat:** Because Garage S3, Iceberg REST, Spark Master, and both Spark Workers run on one physical host, distributed execution shares host disk I/O and Docker bridge bandwidth while splitting the 8 GB RAM budget into two `2560m` JVMs—triggering earlier memory/disk spill (`8,704.0 MB` memory / `1,659.1 MB` disk at S2) and explaining the sub-linear `0.90×` speedup vs. a single `6g` executor.

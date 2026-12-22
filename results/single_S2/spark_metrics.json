@@ -2,7 +2,7 @@
   "run_id": "single_S2",
   "stages": {
     "stage1": {
-      "app_id": "app-20261201115113-0000",
+      "app_id": "app-20261222114818-0000",
       "history_url": "http://localhost:18080",
       "stage_count": 36,
       "skipped_stages": 18,
@@ -12,15 +12,15 @@
       "diskBytesSpilled": 1242720125,
       "inputRecords": 132333671,
       "outputRecords": 67707443,
-      "executorRunTime": 608325,
+      "executorRunTime": 607379,
       "shuffle_read_mb": 5112.058,
       "shuffle_write_mb": 5112.058,
       "memory_spilled_mb": 5887.997,
       "disk_spilled_mb": 1185.15,
-      "executor_run_time_sec": 608.325
+      "executor_run_time_sec": 607.379
     },
     "stage2": {
-      "app_id": "app-20261201115454-0001",
+      "app_id": "app-20261222115235-0001",
       "history_url": "http://localhost:18080",
       "stage_count": 33,
       "skipped_stages": 15,
@@ -30,15 +30,15 @@
       "diskBytesSpilled": 0,
       "inputRecords": 11102376,
       "outputRecords": 2187356,
-      "executorRunTime": 59414,
+      "executorRunTime": 69613,
       "shuffle_read_mb": 15.414,
       "shuffle_write_mb": 15.414,
       "memory_spilled_mb": 0.0,
       "disk_spilled_mb": 0.0,
-      "executor_run_time_sec": 59.414
+      "executor_run_time_sec": 69.613
     },
     "stage3": {
-      "app_id": "app-20261201115530-0002",
+      "app_id": "app-20261222115318-0002",
       "history_url": "http://localhost:18080",
       "stage_count": 20,
       "skipped_stages": 17,
@@ -48,15 +48,15 @@
       "diskBytesSpilled": 0,
       "inputRecords": 75730794,
       "outputRecords": 977494,
-      "executorRunTime": 140936,
+      "executorRunTime": 129670,
       "shuffle_read_mb": 1563.024,
       "shuffle_write_mb": 1563.024,
       "memory_spilled_mb": 0.0,
       "disk_spilled_mb": 0.0,
-      "executor_run_time_sec": 140.936
+      "executor_run_time_sec": 129.67
     },
     "stage4": {
-      "app_id": "app-20261201115621-0003",
+      "app_id": "app-20261222115405-0003",
       "history_url": "http://localhost:18080",
       "stage_count": 21,
       "skipped_stages": 24,
@@ -66,12 +66,12 @@
       "diskBytesSpilled": 0,
       "inputRecords": 977967,
       "outputRecords": 28,
-      "executorRunTime": 40140,
+      "executorRunTime": 35422,
       "shuffle_read_mb": 26.168,
       "shuffle_write_mb": 26.164,
       "memory_spilled_mb": 0.0,
       "disk_spilled_mb": 0.0,
-      "executor_run_time_sec": 40.14
+      "executor_run_time_sec": 35.422
     }
   },
   "totals": {
@@ -81,11 +81,11 @@
     "diskBytesSpilled": 1242720125,
     "inputRecords": 220144808,
     "outputRecords": 70872321,
-    "executorRunTime": 848815,
+    "executorRunTime": 842084,
     "shuffle_read_mb": 6716.664,
     "shuffle_write_mb": 6716.66,
     "memory_spilled_mb": 5887.997,
     "disk_spilled_mb": 1185.15,
-    "executor_run_time_sec": 848.815
+    "executor_run_time_sec": 842.084
   }
 }

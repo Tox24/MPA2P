@@ -1,17 +1,17 @@
 {
-  "app_id": "app-20261201120203-0002",
+  "app_id": "app-20261222120005-0002",
   "app_name": "mpa2p_stage3_join_filter_S2",
   "stage": "stage3_join_filter",
   "scale": "S2",
-  "wall_time_sec": 55.7909,
-  "timestamp_utc": "2026-12-01T12:02:59.832247+00:00",
+  "wall_time_sec": 47.573,
+  "timestamp_utc": "2026-12-22T12:00:53.376072+00:00",
   "row_counts": {
     "matched_bars_ge_1h": 21414824,
     "gold_market_accuracy_rows": 977494,
     "distinct_winning_markets": 394934
   },
   "snapshot_ids": {
-    "gold_market_accuracy": 1269731678701338623
+    "gold_market_accuracy": 7622034253879720046
   },
   "pruning_stats": {
     "audit_window_start": "2024-09-01 00:00:00",

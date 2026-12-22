@@ -1,10 +1,10 @@
 {
-  "app_id": "app-20261201115721-0000",
+  "app_id": "app-20261222115500-0000",
   "app_name": "mpa2p_stage1_ingest_S2",
   "stage": "stage1_ingest",
   "scale": "S2",
-  "wall_time_sec": 236.6895,
-  "timestamp_utc": "2026-12-01T12:01:17.576926+00:00",
+  "wall_time_sec": 266.6584,
+  "timestamp_utc": "2026-12-22T11:59:27.631804+00:00",
   "row_counts": {
     "ohlcv_raw": 65072748,
     "ohlcv_invalid_price_filtered": 0,
@@ -15,9 +15,9 @@
     "settlement_updates_markets": 54343
   },
   "snapshot_ids": {
-    "ohlcv_s1": 5572326250323472190,
-    "predictions_s1": 1959920861695548389,
-    "markets_s1": 8312784751517433999
+    "ohlcv_s1": 2805365477641174379,
+    "predictions_s1": 5485343532848040890,
+    "markets_s1": 3912789933330547990
   },
   "pruning_stats": {}
 }

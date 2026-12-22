@@ -1,10 +1,10 @@
 {
-  "app_id": "app-20261201114922-0001",
+  "app_id": "app-20261222114635-0001",
   "app_name": "mpa2p_stage2_merge_timetravel_S1",
   "stage": "stage2_merge_timetravel",
   "scale": "S1",
-  "wall_time_sec": 22.2593,
-  "timestamp_utc": "2026-12-01T11:49:44.910115+00:00",
+  "wall_time_sec": 21.0949,
+  "timestamp_utc": "2026-12-22T11:46:57.620269+00:00",
   "row_counts": {
     "settlement_updates_predictions": 13848,
     "settlement_updates_markets": 4253,
@@ -16,13 +16,13 @@
     "newly_settled_predictions_delta": 6924
   },
   "snapshot_ids": {
-    "ohlcv_s1": 3516181617294556395,
-    "ohlcv_s2": 3516181617294556395,
+    "ohlcv_s1": 499599750068892977,
+    "ohlcv_s2": 499599750068892977,
     "ohlcv_unchanged": true,
-    "predictions_s1": 8932088112247941228,
-    "predictions_s2": 7027012331942501645,
-    "markets_s1": 2843412369680054349,
-    "markets_s2": 2851194132731460840
+    "predictions_s1": 3921984673556872885,
+    "predictions_s2": 3865875147312942191,
+    "markets_s1": 5426932864439252843,
+    "markets_s2": 3263787779610229432
   },
   "pruning_stats": {},
   "extra": {

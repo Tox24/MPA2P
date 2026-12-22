@@ -1,17 +1,17 @@
 {
-  "app_id": "app-20261201115019-0003",
+  "app_id": "app-20261222114730-0003",
   "app_name": "mpa2p_stage4_gold_aggregate_S1",
   "stage": "stage4_gold_aggregate",
   "scale": "S1",
-  "wall_time_sec": 16.1618,
-  "timestamp_utc": "2026-12-01T11:50:36.224758+00:00",
+  "wall_time_sec": 14.677,
+  "timestamp_utc": "2026-12-22T11:47:45.358162+00:00",
   "row_counts": {
     "gold_category_accuracy_summary_rows": 28,
     "overall_distinct_markets": 38669,
     "overall_total_bars": 6411296
   },
   "snapshot_ids": {
-    "gold_category_accuracy_summary": 5757115833453847249
+    "gold_category_accuracy_summary": 8034366418491855348
   },
   "pruning_stats": {},
   "extra": {

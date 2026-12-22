@@ -28,6 +28,7 @@ services:
       - mpa2p-net
 
   garage-init:
+    image: mpa2p-garage-init:v2.6.0
     build:
       context: .
       dockerfile_inline: |

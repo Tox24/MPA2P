@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-01T12:03:37.432471+00:00",
+  "generated_at_utc": "2026-12-22T12:01:27.121591+00:00",
   "runs": [
     {
       "run_id": "single_S1",
@@ -10,13 +10,13 @@
       "total_executor_cores": 4,
       "executor_cores": 4,
       "executor_memory": "6g",
-      "stage1_sec": 83.1634,
-      "stage2_sec": 18.1242,
-      "stage3_sec": 23.5024,
-      "stage4_sec": 14.1469,
-      "total_wall_time_sec": 138.9369,
+      "stage1_sec": 96.1304,
+      "stage2_sec": 17.9989,
+      "stage3_sec": 20.5499,
+      "stage4_sec": 13.179,
+      "total_wall_time_sec": 147.8582,
       "ohlcv_5m_bars": 18373077,
-      "throughput_bars_per_sec": 132240.44,
+      "throughput_bars_per_sec": 124261.47,
       "matched_bars_ge_1h": 6411296,
       "distinct_winning_markets": 38669,
       "pruning_stats": {
@@ -30,13 +30,13 @@
         "targeted_politics_rows": 687016
       },
       "stage2_snapshots": {
-        "ohlcv_s1": 2541439510752827673,
-        "ohlcv_s2": 2541439510752827673,
+        "ohlcv_s1": 2784132076285253162,
+        "ohlcv_s2": 2784132076285253162,
         "ohlcv_unchanged": true,
-        "predictions_s1": 1374373990382883631,
-        "predictions_s2": 4267385323965180260,
-        "markets_s1": 2143043860359630113,
-        "markets_s2": 4458226653817076243
+        "predictions_s1": 131167217818817599,
+        "predictions_s2": 7235491850717091355,
+        "markets_s1": 7915540490887265947,
+        "markets_s2": 1103561796912128255
       },
       "stage2_row_counts": {
         "settlement_updates_predictions": 13848,
@@ -49,18 +49,18 @@
         "newly_settled_predictions_delta": 6924
       },
       "spark_totals": {
-        "shuffleReadBytes": 1863372781,
-        "shuffleWriteBytes": 1863369830,
+        "shuffleReadBytes": 1863372924,
+        "shuffleWriteBytes": 1863369973,
         "memoryBytesSpilled": 0,
         "diskBytesSpilled": 0,
         "inputRecords": 99572624,
         "outputRecords": 18748901,
-        "executorRunTime": 287856,
+        "executorRunTime": 287868,
         "shuffle_read_mb": 1777.051,
         "shuffle_write_mb": 1777.048,
         "memory_spilled_mb": 0.0,
         "disk_spilled_mb": 0.0,
-        "executor_run_time_sec": 287.856
+        "executor_run_time_sec": 287.868
       },
       "speedup_vs_single": 1.0
     },
@@ -73,13 +73,13 @@
       "total_executor_cores": 4,
       "executor_cores": 2,
       "executor_memory": "2560m",
-      "stage1_sec": 86.028,
-      "stage2_sec": 22.2593,
-      "stage3_sec": 27.1062,
-      "stage4_sec": 16.1618,
-      "total_wall_time_sec": 151.5553,
+      "stage1_sec": 104.9364,
+      "stage2_sec": 21.0949,
+      "stage3_sec": 25.2633,
+      "stage4_sec": 14.677,
+      "total_wall_time_sec": 165.9716,
       "ohlcv_5m_bars": 18373077,
-      "throughput_bars_per_sec": 121230.18,
+      "throughput_bars_per_sec": 110700.13,
       "matched_bars_ge_1h": 6411296,
       "distinct_winning_markets": 38669,
       "pruning_stats": {
@@ -93,13 +93,13 @@
         "targeted_politics_rows": 687016
       },
       "stage2_snapshots": {
-        "ohlcv_s1": 3516181617294556395,
-        "ohlcv_s2": 3516181617294556395,
+        "ohlcv_s1": 499599750068892977,
+        "ohlcv_s2": 499599750068892977,
         "ohlcv_unchanged": true,
-        "predictions_s1": 8932088112247941228,
-        "predictions_s2": 7027012331942501645,
-        "markets_s1": 2843412369680054349,
-        "markets_s2": 2851194132731460840
+        "predictions_s1": 3921984673556872885,
+        "predictions_s2": 3865875147312942191,
+        "markets_s1": 5426932864439252843,
+        "markets_s2": 3263787779610229432
       },
       "stage2_row_counts": {
         "settlement_updates_predictions": 13848,
@@ -112,20 +112,20 @@
         "newly_settled_predictions_delta": 6924
       },
       "spark_totals": {
-        "shuffleReadBytes": 1863368950,
-        "shuffleWriteBytes": 1863365999,
+        "shuffleReadBytes": 1863367829,
+        "shuffleWriteBytes": 1863364875,
         "memoryBytesSpilled": 536870656,
-        "diskBytesSpilled": 90336573,
-        "inputRecords": 99684523,
+        "diskBytesSpilled": 90383950,
+        "inputRecords": 99572624,
         "outputRecords": 18748901,
-        "executorRunTime": 317741,
-        "shuffle_read_mb": 1777.047,
-        "shuffle_write_mb": 1777.044,
+        "executorRunTime": 323397,
+        "shuffle_read_mb": 1777.046,
+        "shuffle_write_mb": 1777.043,
         "memory_spilled_mb": 512.0,
-        "disk_spilled_mb": 86.152,
-        "executor_run_time_sec": 317.741
+        "disk_spilled_mb": 86.197,
+        "executor_run_time_sec": 323.397
       },
-      "speedup_vs_single": 0.9167
+      "speedup_vs_single": 0.8909
     },
     {
       "run_id": "single_S2",
@@ -136,13 +136,13 @@
       "total_executor_cores": 4,
       "executor_cores": 4,
       "executor_memory": "6g",
-      "stage1_sec": 218.1226,
-      "stage2_sec": 32.7072,
-      "stage3_sec": 46.9681,
-      "stage4_sec": 19.8747,
-      "total_wall_time_sec": 317.6726,
+      "stage1_sec": 252.5448,
+      "stage2_sec": 39.2586,
+      "stage3_sec": 43.4478,
+      "stage4_sec": 17.4508,
+      "total_wall_time_sec": 352.702,
       "ohlcv_5m_bars": 65072748,
-      "throughput_bars_per_sec": 204842.18,
+      "throughput_bars_per_sec": 184497.81,
       "matched_bars_ge_1h": 21414824,
       "distinct_winning_markets": 394934,
       "pruning_stats": {
@@ -156,13 +156,13 @@
         "targeted_politics_rows": 687016
       },
       "stage2_snapshots": {
-        "ohlcv_s1": 6807385288082369109,
-        "ohlcv_s2": 6807385288082369109,
+        "ohlcv_s1": 3236357413609625378,
+        "ohlcv_s2": 3236357413609625378,
         "ohlcv_unchanged": true,
-        "predictions_s1": 1797961854948364691,
-        "predictions_s2": 6982406651248080243,
-        "markets_s1": 3443239887711207767,
-        "markets_s2": 717195871776506059
+        "predictions_s1": 9170365591104930055,
+        "predictions_s2": 1284203707569622154,
+        "markets_s1": 2617898763346914959,
+        "markets_s2": 2704930028765582485
       },
       "stage2_row_counts": {
         "settlement_updates_predictions": 392996,
@@ -181,12 +181,12 @@
         "diskBytesSpilled": 1242720125,
         "inputRecords": 220144808,
         "outputRecords": 70872321,
-        "executorRunTime": 848815,
+        "executorRunTime": 842084,
         "shuffle_read_mb": 6716.664,
         "shuffle_write_mb": 6716.66,
         "memory_spilled_mb": 5887.997,
         "disk_spilled_mb": 1185.15,
-        "executor_run_time_sec": 848.815
+        "executor_run_time_sec": 842.084
       },
       "speedup_vs_single": 1.0
     },
@@ -199,13 +199,13 @@
       "total_executor_cores": 4,
       "executor_cores": 2,
       "executor_memory": "2560m",
-      "stage1_sec": 236.6895,
-      "stage2_sec": 38.2806,
-      "stage3_sec": 55.7909,
-      "stage4_sec": 23.8257,
-      "total_wall_time_sec": 354.5867,
+      "stage1_sec": 266.6584,
+      "stage2_sec": 29.8578,
+      "stage3_sec": 47.573,
+      "stage4_sec": 20.5289,
+      "total_wall_time_sec": 364.6181,
       "ohlcv_5m_bars": 65072748,
-      "throughput_bars_per_sec": 183517.17,
+      "throughput_bars_per_sec": 178468.23,
       "matched_bars_ge_1h": 21414824,
       "distinct_winning_markets": 394934,
       "pruning_stats": {
@@ -219,13 +219,13 @@
         "targeted_politics_rows": 687016
       },
       "stage2_snapshots": {
-        "ohlcv_s1": 5572326250323472190,
-        "ohlcv_s2": 5572326250323472190,
+        "ohlcv_s1": 2805365477641174379,
+        "ohlcv_s2": 2805365477641174379,
         "ohlcv_unchanged": true,
-        "predictions_s1": 1959920861695548389,
-        "predictions_s2": 1103962368030447642,
-        "markets_s1": 8312784751517433999,
-        "markets_s2": 7631709288522423685
+        "predictions_s1": 5485343532848040890,
+        "predictions_s2": 8086631642886509624,
+        "markets_s1": 3912789933330547990,
+        "markets_s2": 4191639230640843737
       },
       "stage2_row_counts": {
         "settlement_updates_predictions": 392996,
@@ -238,20 +238,20 @@
         "newly_settled_predictions_delta": 196498
       },
       "spark_totals": {
-        "shuffleReadBytes": 7042926683,
-        "shuffleWriteBytes": 7042922874,
+        "shuffleReadBytes": 7042933083,
+        "shuffleWriteBytes": 7042929270,
         "memoryBytesSpilled": 9126801152,
-        "diskBytesSpilled": 1739733866,
+        "diskBytesSpilled": 1741281634,
         "inputRecords": 220144808,
         "outputRecords": 70872321,
-        "executorRunTime": 974847,
-        "shuffle_read_mb": 6716.658,
-        "shuffle_write_mb": 6716.655,
+        "executorRunTime": 878272,
+        "shuffle_read_mb": 6716.664,
+        "shuffle_write_mb": 6716.661,
         "memory_spilled_mb": 8703.996,
-        "disk_spilled_mb": 1659.14,
-        "executor_run_time_sec": 974.847
+        "disk_spilled_mb": 1660.616,
+        "executor_run_time_sec": 878.272
       },
-      "speedup_vs_single": 0.8959
+      "speedup_vs_single": 0.9673
     }
   ]
 }
