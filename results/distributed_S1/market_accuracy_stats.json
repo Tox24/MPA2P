@@ -403,7 +403,7 @@
       "accuracy_rate_pct": 78.5733,
       "mean_volatility": 0.111995,
       "total_bars": 2430119,
-      "total_volume": 3513206131.9035,
+      "total_volume": 3513206131.9034,
       "accuracy_rank": 4
     },
     {
@@ -445,7 +445,7 @@
       "accuracy_rate_pct": 69.6576,
       "mean_volatility": 0.118524,
       "total_bars": 1863599,
-      "total_volume": 1677603993.0954,
+      "total_volume": 1677603993.0953,
       "accuracy_rank": 7
     }
   ]
